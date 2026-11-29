@@ -153,7 +153,7 @@ function commit(update) {
   if (state.undo.length > 40) state.undo.shift();
   state.redo = [];
   update();
-  render(false);
+  updateDirty();
 }
 function pageField(key,value) {
   commit(() => { (state.edits[page().number] ||= {})[key] = value; });
@@ -173,7 +173,7 @@ function history(from,to) {
 }
 $("undo").onclick = () => history("undo","redo");
 $("redo").onclick = () => history("redo","undo");
-$("reset").onclick = () => commit(() => { state.edits = {}; });
+$("reset").onclick = () => { commit(() => { state.edits = {}; }); render(false); };
 document.addEventListener("keydown",event => {
   if (!state.doc || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z" ||
       event.target.closest("input,textarea,select")) return;
@@ -213,6 +213,7 @@ function renderEditor() {
     for (const cell of item.cells) {
       const option = el("option","Строка "+(cell.row+1)+" · столбец "+(cell.col+1));
       option.value = cell.row+":"+cell.col;
+      if (cell.confidence < 80) option.textContent += " · OCR "+Math.round(cell.confidence)+"%";
       select.append(option);
     }
     if (Array.from(select.options).some(option => option.value === state.cell)) select.value = state.cell;
@@ -268,6 +269,10 @@ for (const [from,to] of [["scroll-a","scroll-b"],["scroll-b","scroll-a"]]) {
     requestAnimationFrame(() => { sync = false; });
   },{passive:true});
 }
+function updateDirty() {
+  $("edit-note").hidden = !dirty();
+  busy(state.busy);
+}
 function render(reset) {
   const current = page(), changes = revision(), row = report(), quality = state.quality;
   $("pages").replaceChildren(...state.doc.pages.map((p,index) => {
@@ -284,18 +289,19 @@ function render(reset) {
   $("word").hidden = !row?.word;
   $("no-word").hidden = !!row?.word;
   if (row?.word) $("word").src = image(row.word);
-  const low = current.blocks.filter(b => b.confidence !== undefined && b.confidence < 80).length;
+  const low = current.blocks.reduce((count,b) => count + Number(b.confidence < 80) +
+    (b.cells || []).filter(cell => cell.confidence < 80).length,0);
   const values = [
     ["Страниц PDF / Word",state.doc.pages.length+" / "+(quality.wordPages ?? "—")],
     ["SSIM",quality.ssim === null ? "—" : quality.ssim+"%"],
     ["Токены модели",quality.coverage === null ? "—" : quality.coverage+"%"],
     ["Числовые токены модели",quality.numbersMatch === null ? "—" : quality.numbersMatch ? "Совпали" : "Расхождения"],
-    ["Таблицы Word",quality.tables],["Изображения Word",quality.images],["Строк с низким OCR",low],
+    ["Таблицы Word",quality.tables],["Изображения Word",quality.images],["Участков с низким OCR",low],
     ["Замены шрифтов",state.doc.fonts.length]
   ];
   $("metrics").replaceChildren(...values.flatMap(([label,value]) => [el("dt",label),el("dd",String(value))]));
   const warnings = [...current.warnings];
-  if (dirty()) warnings.unshift("Обновите Word, чтобы применить правки к файлу.");
+
   if (quality.ssim === null) warnings.push("LibreOffice не подготовил PDF для сравнения.");
   if (row?.score !== null && row?.score !== undefined && row.score < 92) warnings.push("Выявлены визуальные расхождения.");
   if (state.doc.fonts.length) warnings.push(state.doc.fonts.join(", "));
@@ -315,7 +321,7 @@ function render(reset) {
   $("docx").href = path()+"/download/docx";
   $("pdf").href = path()+"/download/pdf";
   $("pdf").hidden = quality.wordPages === null;
-  busy(state.busy);
+  updateDirty();
   renderView();
   renderEditor();
 }

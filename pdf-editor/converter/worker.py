@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 import pdfplumber
@@ -82,7 +83,7 @@ def compare(model,edits,docx,pdf):
         for index,page in enumerate(pages):
             row = {"number":page["number"],"score":None}
             if index < len(rendered):
-                with rendered[index] as word:
+                with closing(rendered[index]) as word:
                     preview = render(word)
                 with Image.open(io.BytesIO(base64.b64decode(page["source"]))) as original:
                     row["score"] = ssim(original,preview)

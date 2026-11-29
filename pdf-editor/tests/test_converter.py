@@ -11,6 +11,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from converter.api import app
 from converter.extract import extract_pdf
+from converter.scan import ruler_table
+from converter.worker import process
 
 
 def text_pdf():
@@ -54,6 +56,29 @@ def wait_ready(client, url):
 
 
 class ConverterTest(unittest.TestCase):
+    def test_processing_and_rendering(self):
+        with tempfile.TemporaryDirectory() as location:
+            work = Path(location)
+            (work/"source.pdf").write_bytes(text_pdf())
+            process(work,"convert",{"password":"","pages":[],"mode":"balanced","ocr":False,
+                                    "borderless":False,"lang":"eng"})
+            self.assertTrue((work/"result.docx").is_file())
+
+    def test_scan_grid_keeps_cell_values(self):
+        image = Image.new("RGB",(600,750),"white")
+        draw = ImageDraw.Draw(image)
+        for x in (70,300,530):
+            draw.line((x,200,x,340),fill="black",width=3)
+        for y in (200,270,340):
+            draw.line((70,y,530,y),fill="black",width=3)
+        words = [{"text":value,"center":center,"line":line,"confidence":90} for value,center,line in
+                 [("Ticker",(135,225),1),("Amount",(365,225),1),("0960",(135,299),2),("000123.40",(365,299),2)]]
+        match = ruler_table(image,(0,0,600,750),words)
+        self.assertIsNotNone(match)
+        grid,used = match
+        self.assertEqual(len(used),4)
+        self.assertEqual(grid["cells"][-1]["text"],"000123.40")
+
     def test_pdf_over_http_and_edited_word(self):
         with TestClient(app) as client:
             self.assertEqual(client.get("/pdf-editor/").status_code,200)

@@ -6,11 +6,14 @@ import math
 import re
 import subprocess
 from collections import defaultdict
+from contextlib import closing
 
 import pdfplumber
 import pypdfium2 as pdfium
 from PIL import ImageOps
 from pdfminer.pdfdocument import PDFPasswordIncorrect
+
+from .scan import ruler_table
 
 MAX_PAGES = 60
 MAX_BLOCKS = 5000
@@ -145,7 +148,7 @@ def ocr(image, bounds, language, folder):
         result = subprocess.run(["tesseract", str(filename), "stdout", "-l", language, "--psm", "3", "tsv"],
                                 check=True, capture_output=True, timeout=28)
     except (OSError, subprocess.SubprocessError):
-        return []
+        return [],None
     finally:
         filename.unlink(missing_ok=True)
     words = defaultdict(list)
@@ -153,8 +156,26 @@ def ocr(image, bounds, language, folder):
         if word.get("level") == "5" and word.get("text", "").strip():
             words[(word["block_num"], word["par_num"], word["line_num"])].append(word)
     sx,sy = (bounds[2]-bounds[0])/image.width,(bounds[3]-bounds[1])/image.height
+    indexed = []
+    for group,items in words.items():
+        for word in items:
+            indexed.append({"text":word["text"],"line":group,"confidence":float(word["conf"]),
+                            "center":[bounds[0]+(int(word["left"])+int(word["width"])/2)*sx,
+                                      bounds[1]+(int(word["top"])+int(word["height"])/2)*sy]})
+    grid = ruler_table(image,bounds,indexed)
+    if grid:
+        table,used = grid
+        keep = [(word["line"],word["center"]) for i,word in enumerate(indexed) if i not in used]
+    else:
+        table = None
+        keep = None
     output = []
-    for line in words.values():
+    for group,line in words.items():
+        if keep is not None:
+            outside = {center[0] for code,center in keep if code == group}
+            line = [word for word in line if bounds[0]+(int(word["left"])+int(word["width"])/2)*sx in outside]
+            if not line:
+                continue
         x = min(int(w["left"]) for w in line)
         y = min(int(w["top"]) for w in line)
         right = max(int(w["left"])+int(w["width"]) for w in line)
@@ -163,7 +184,7 @@ def ocr(image, bounds, language, folder):
                        "size":round(max(5,min(72,(bottom-y)*sy)),1), "color":"000000",
                        "box":[bounds[0]+x*sx,bounds[1]+y*sy,bounds[0]+right*sx,bounds[1]+bottom*sy],
                        "confidence":round(min(float(w["conf"]) for w in line),1)})
-    return output
+    return output,table
 
 
 def visible_chars(page, raster, bounds):
@@ -205,7 +226,7 @@ def extract_pdf(path, config, folder, progress):
                 width,height = bounds[2]-bounds[0],bounds[3]-bounds[1]
                 if min(width,height) < 24 or max(width,height) > 2500:
                     raise ValueError("Размер одной из страниц выходит за диапазон 24–2500 pt.")
-                with pdf[number-1] as source:
+                with closing(pdf[number-1]) as source:
                     image = render(source)
                     if len(page.chars) > 35000 or len(page.edges) > 10000:
                         raise ValueError("Страница содержит слишком много объектов.")
@@ -219,11 +240,24 @@ def extract_pdf(path, config, folder, progress):
                     if sum(not c["text"].isspace() for c in chars) < 12 or large_image:
                         kind = "mixed" if blocks or tables else "scan"
                         if config["ocr"]:
-                            recognized = ocr(render(source,235,4_000_000),bounds,config["lang"],folder)
+                            recognized, detected_grid = ocr(render(source,235,4_000_000),bounds,config["lang"],folder)
                             existing = blocks+tables
                             blocks += [b for b in recognized if not any(contains(b["box"],e["box"]) or
                                        contains(e["box"],b["box"]) for e in existing)]
-                            if not recognized:
+                            if detected_grid and not tables and kind == "scan":
+                                tables.append(detected_grid)
+                                warnings.append("Сетка таблицы восстановлена по скану. Проверьте значения ячеек.")
+                            elif detected_grid:
+                                # Keep OCR cell values even when a grid competes with PDF elements.
+                                blocks += [{"type":"text","text":cell["text"],"font":"DejaVu Sans","size":9,
+                                            "color":"000000","confidence":cell["confidence"],
+                                            "box":[detected_grid["xs"][cell["col"]],detected_grid["ys"][cell["row"]],
+                                                   detected_grid["xs"][cell["col"]+1],detected_grid["ys"][cell["row"]+1]]}
+                                           for cell in detected_grid["cells"] if cell["text"] and not any(
+                                               contains(old["box"],[detected_grid["xs"][cell["col"]],detected_grid["ys"][cell["row"]],
+                                                   detected_grid["xs"][cell["col"]+1],detected_grid["ys"][cell["row"]+1]])
+                                               for old in existing)]
+                            if not recognized and not detected_grid:
                                 warnings.append("OCR не вернул текст. Проверьте язык и качество скана.")
                             elif kind == "scan":
                                 warnings.append("Проверьте текст и структуру таблиц на скане.")
