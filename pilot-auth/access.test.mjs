@@ -30,7 +30,9 @@ function request(path, token, method = 'GET', from = origin) {
 }
 
 test('public screens are available before login', async () => {
-  assert.equal(await (await request('/register')).text(), 'auth form');
+  const registration = await request('/register');
+  assert.equal(await registration.text(), 'auth form');
+  assert.equal(registration.headers.get('Referrer-Policy'), 'same-origin');
   assert.equal(await (await request('/recover')).text(), 'auth form');
 });
 
@@ -67,6 +69,7 @@ test('dashboard and metrics API require the administrator role', async () => {
 test('cross-origin submissions are rejected before getting to auth or app handlers', async () => {
   const outside = 'https://other.example';
   assert.equal((await request('/auth/recover', null, 'POST', outside)).status, 403);
+  assert.equal((await request('/auth/register', null, 'POST', 'null')).status, 403);
   assert.equal((await request('/api/calculate', active, 'POST', outside)).status, 403);
   assert.equal((await request('/auth/verify', null)).status, 405);
 });

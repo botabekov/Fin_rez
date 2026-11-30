@@ -15,7 +15,8 @@ function protect(response) {
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'private, no-store');
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', 'no-referrer');
+  // Keep Origin on same-site form submissions while suppressing cross-origin referrers.
+  headers.set('Referrer-Policy', 'same-origin');
   headers.set('X-Frame-Options', 'DENY');
   return new Response(response.body, { status: response.status, headers });
 }
