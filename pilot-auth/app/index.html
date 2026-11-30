@@ -458,7 +458,7 @@
     #table-container .fifo-average-col { min-width: 116px; }
     #table-container td.fifo-average-col { white-space: nowrap; }
 
-    #position-detail:not([hidden]) + .instrument-detail-layout .nav-panel {
+    #position-detail:not([hidden]) ~ .instrument-detail-layout .nav-panel {
       display: none;
     }
 
@@ -911,6 +911,70 @@
     #theme-switch[aria-checked="true"]::before { content:'☾'; transform:translateX(14px); }
     #theme-switch:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
     @media (prefers-reduced-motion:reduce) { #theme-switch::before { transition:none; } }
+
+    .app [hidden] { display: none !important; }
+    .app :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .workspace-header { gap: 12px; padding-block: 10px; z-index: 30; }
+    .workspace-brand { font-size: 19px; color: var(--primary); letter-spacing: -.025em; }
+    .workspace-header .meta-bar { flex: 1 1 460px; min-width: 0; padding: 0 0 0 12px; border: none; border-left: 1px solid var(--border); background: transparent; }
+    .workspace-header .meta-grid { grid-template-columns: minmax(170px, 2fr) minmax(125px, 1fr) minmax(98px, 1fr); gap: 12px; }
+    .workspace-header .meta-card { padding: 0; background: transparent; border: none; box-shadow: none; }
+    .workspace-header .meta-card label { text-transform: none; letter-spacing: 0; font-size: 11px; }
+    .workspace-header .meta-card input { padding: 2px 4px; }
+    .workspace-menus, .workspace-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .workspace-menu { position: relative; }
+    .workspace-menu > summary { display: list-item; list-style-position: inside; }
+    .workspace-menu-panel {
+      position: absolute; z-index: 24; inset-inline-end: 0; top: calc(100% + 5px);
+      min-width: max-content; padding: 5px; border: 1px solid var(--border);
+      border-radius: var(--radius); background: var(--bg-surface); box-shadow: var(--shadow-md);
+    }
+    .workspace-menu-panel .btn { display: flex; justify-content: flex-start; width: 100%; padding: 7px 9px; border-color: transparent; text-decoration: none; }
+    .workspace-menu-panel .workspace-destructive { color: var(--danger); }
+    .workspace-menu-panel form { margin: 0; }
+    .workspace-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px; font-size: 12px; }
+    .workspace-actions, .movement-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex-shrink: 0; padding: 9px 16px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
+    .workspace-actions { position: relative; z-index: 15; }
+    .workspace-state { min-width: 0; }
+    .workspace-state h1 { margin: 0; font-size: 18px; font-weight: 650; }
+    .workspace-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--text-secondary); font-size: 11px; }
+    .workspace-caption .file-label { max-width: min(36vw, 300px); }
+    .workspace-tools .btn, .workspace-header .btn, .workspace-tools .toolbar-filter select { min-height: 32px; }
+    .movement-toolbar { min-height: 42px; padding-block: 5px; color: var(--text-secondary); font-size: 12px; }
+    #movement-columns-btn { margin-left: auto; }
+    #position-detail:not([hidden]) + .movement-toolbar #nav-toggle-btn { display: none; }
+    .movement-group-label { margin: 0; padding: 7px 9px; font-size: 12px; color: var(--text-main); background: var(--bg-surface); }
+    .movement-group-label:focus { outline: none; }
+    .instrument-detail-layout { flex: 1; min-height: 0; height: auto; }
+    .instrument-detail-layout .nav-panel { width: clamp(160px, 15vw, 215px); }
+    .instrument-detail-layout .nav-stats { flex-wrap: wrap; }
+    .instrument-search { padding: 6px 8px; }
+    #instrument-search { width: 100%; min-width: 0; padding: 6px 7px; font: inherit; color: var(--text-main); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    #nav-list .nav-item { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; background: var(--bg-surface); color: var(--text-main); text-align: start; font: inherit; font-size: 11px; overflow-wrap: anywhere; }
+    #nav-list .nav-item:hover, #nav-list .nav-item.active { background: var(--primary-light); color: var(--primary); }
+    #nav-list .nav-item.active { border-left-color: var(--primary); }
+    #nav-list .nav-item-yellow { background: var(--warning-bg); border-left-color: var(--warning); }
+    #nav-list .nav-item-red { background: var(--danger-bg); border-left-color: var(--danger); }
+    #table-container[data-columns="compact"] .movement-extra { display: none; }
+    #table-container[data-columns="compact"] table.data-table { font-size: 12px; }
+    #table-container[data-columns="compact"] table.data-table :is(th, td) { padding: 7px 6px; }
+    #table-container table.data-table .movement-history { display: block; color: var(--text-secondary); font-size: 10px; }
+    .movement-empty { margin: 12px; color: var(--text-secondary); }
+    @media (max-width: 820px) {
+      .workspace-header .meta-bar { flex-basis: 100%; order: 2; border: none; padding: 0; }
+      .workspace-header .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .workspace-header .meta-card:first-child { grid-column: 1 / -1; }
+      .workspace-tools { margin-left: 0; }
+      .workspace-tools .toolbar-filter { width: auto; }
+      .workspace-actions, .workspace-header, .movement-toolbar { padding-inline: 12px; }
+      .workspace-caption .file-label { max-width: min(76vw, 300px); }
+      .instrument-detail-layout .nav-panel { width: min(82vw, 340px); }
+    }
+    @media (max-width: 480px) {
+      .workspace-tools, .workspace-menus { position: relative; }
+      .workspace-tools .workspace-menu, .workspace-menus .workspace-menu { position: static; }
+    }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="/session.js"></script>
@@ -952,78 +1016,48 @@
   <form method="dialog"><button class="btn">Закрыть</button></form>
 </dialog>
 <div class="app">
-  <div class="toolbar">
-    <div class="toolbar-group">
-      <div class="source-actions">
-        <button class="btn" id="upload-btn" type="button">Excel файл</button>
-      </div>
-      <input id="file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
-      <div class="file-wrapper">
-         <span class="file-label" id="file-label">Файл не выбран</span>
-      </div>
-    </div>
-
-    <div class="toolbar-group">
-      <button class="btn btn-primary" id="process-btn" type="button" disabled>Рассчитать</button>
-      <button title="Очистить загруженные и сохранённые данные" class="btn btn-danger" id="reset-btn" type="button" disabled>Сброс</button>
-      <button class="btn btn-success" id="export-btn" type="button" disabled>Экспорт</button>
-      <button class="btn" id="project-btn" type="button">История и версии</button>
-      <form action="/auth/logout" method="post" style="display:inline-flex;margin:0">
-        <button class="btn" type="submit">Выйти</button>
-      </form>
-      <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Сборка налогового отчёта</a>
-    </div>
-
-    <div class="toolbar-group">
-      <div class="toolbar-filter">
-        <label for="year-filter">Период:</label>
-        <select id="year-filter" disabled>
-          <option value="all">Все доступные годы</option>
-        </select>
-        
-        <div id="custom-date-range" class="custom-date-range">
-          <input type="date" id="date-from" title="Дата с" />
-          <span>—</span>
-          <input type="date" id="date-to" title="Дата по" disabled />
+  <header class="toolbar workspace-header">
+    <strong class="workspace-brand">Fin_rez</strong>
+    <div class="meta-bar">
+      <div class="meta-grid">
+        <div class="meta-card">
+          <label for="meta-fio">Клиент</label>
+          <input id="meta-fio" type="text" placeholder="—" readonly title="Двойной клик для редактирования" />
+        </div>
+        <div class="meta-card">
+          <label for="meta-account">Брокерский счёт</label>
+          <input id="meta-account" type="text" placeholder="—" readonly />
+        </div>
+        <div class="meta-card">
+          <label for="meta-asof">Данные на</label>
+          <input id="meta-asof" type="text" placeholder="—" readonly />
         </div>
       </div>
-      
-      <button class="btn" id="nav-toggle-btn" type="button" title="Список инструментов">
-        ☰ Инструменты
-      </button>
-
-      <button class="btn" id="year-report-btn" type="button" disabled title="Сформировать печатную форму">
-        Отчёт по фин. рез
-      </button>
-
-      <button id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Тёмная тема" title="Переключить тему"></button>
-      <div class="hint-container">
-        <span class="hint-pill" title="Цена подозрительная">
-          <span class="dot dot-yellow"></span> Ред.
-        </span>
-        <span class="hint-pill" title="Цена отсутствует или ошибка">
-          <span class="dot dot-red"></span> Ошибка
-        </span>
-      </div>
     </div>
-  </div>
-
-  <div class="meta-bar">
-    <div class="meta-grid">
-      <div class="meta-card">
-        <label for="meta-fio">Клиент</label>
-        <input id="meta-fio" type="text" placeholder="—" readonly title="Двойной клик для редактирования" />
-      </div>
-      <div class="meta-card">
-        <label for="meta-account">Брокерский счет</label>
-        <input id="meta-account" type="text" placeholder="—" readonly />
-      </div>
-      <div class="meta-card">
-        <label for="meta-asof">Дата формирования</label>
-        <input id="meta-asof" type="text" placeholder="—" readonly />
-      </div>
+    <div class="workspace-menus">
+      <details class="workspace-menu">
+        <summary class="btn">Файл и данные</summary>
+        <div class="workspace-menu-panel">
+          <button class="btn" id="choose-workbook-btn" type="button">Загрузить Excel</button>
+          <button class="btn" id="cancel-workbook-btn" type="button" hidden>Отменить выбор файла</button>
+          <button class="btn" id="project-btn" type="button">История и версии</button>
+          <button class="btn workspace-destructive" id="reset-btn" type="button" disabled>Очистить данные</button>
+        </div>
+      </details>
+      <details class="workspace-menu">
+        <summary class="btn">Профиль</summary>
+        <div class="workspace-menu-panel" id="profile-actions">
+          <div class="workspace-setting">
+            <span>Тёмная тема</span>
+            <button id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Тёмная тема"></button>
+          </div>
+          <form action="/auth/logout" method="post">
+            <button class="btn" type="submit">Выйти</button>
+          </form>
+        </div>
+      </details>
     </div>
-  </div>
+  </header>
 
   <div id="warning-bar" class="warning-bar"></div>
 
@@ -1034,6 +1068,38 @@
       <button class="tab-btn" id="tab-btn-dividends" data-tab="dividends" disabled>Дивиденды</button>
       <button class="tab-btn" id="tab-btn-repo" data-tab="repo" disabled>РЕПО</button>
       <button class="tab-btn" id="tab-btn-cb" data-tab="cb" disabled>Остатки ЦБ</button>
+    </div>
+
+    <div class="workspace-actions">
+      <div class="workspace-state">
+        <h1 id="workspace-title">Портфель</h1>
+        <div class="workspace-caption">
+          <span id="workspace-status" role="status">Выберите Excel</span>
+          <span class="file-label" id="file-label">Файл не выбран</span>
+        </div>
+      </div>
+      <div class="workspace-tools">
+        <div class="toolbar-filter">
+          <label for="year-filter">Период отчёта</label>
+          <select id="year-filter" disabled><option value="all">Все доступные годы</option></select>
+          <div id="custom-date-range" class="custom-date-range">
+            <input type="date" id="date-from" aria-label="Дата с" />
+            <span aria-hidden="true">—</span>
+            <input type="date" id="date-to" aria-label="Дата по" disabled />
+          </div>
+        </div>
+        <details class="workspace-menu">
+          <summary class="btn">Отчёты</summary>
+          <div class="workspace-menu-panel">
+            <button class="btn" id="year-report-btn" type="button" disabled>Финансовый результат</button>
+            <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт</a>
+          </div>
+        </details>
+        <input id="file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+        <button class="btn btn-primary" id="upload-btn" type="button">Загрузить Excel</button>
+        <button class="btn btn-primary" id="process-btn" type="button" disabled hidden>Рассчитать</button>
+        <button class="btn btn-primary" id="export-btn" type="button" disabled hidden>Экспорт Excel</button>
+      </div>
     </div>
 
     <div id="tab-portfolio" class="tab-content tab-content-active" data-tab="portfolio">
@@ -1050,6 +1116,11 @@
         <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
         <strong id="position-detail-title"></strong>
       </div>
+      <div class="movement-toolbar">
+        <button class="btn" id="nav-toggle-btn" type="button" aria-controls="nav-panel" aria-expanded="false">Инструменты</button>
+        <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
+        <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="false" disabled>Все колонки</button>
+      </div>
       <div class="fi-layout instrument-detail-layout">
         <div class="nav-overlay" id="nav-overlay"></div>
 
@@ -1057,28 +1128,33 @@
           <div class="nav-stats" id="nav-stats">
             <div class="nav-stat" title="Требуют проверки">
               <span class="dot dot-yellow"></span>
-              <span id="nav-yellow-count">0</span>
+              Проверить <span id="nav-yellow-count">0</span>
             </div>
             <div class="nav-stat" title="Критические ошибки">
               <span class="dot dot-red"></span>
-              <span id="nav-red-count">0</span>
+              Ошибки <span id="nav-red-count">0</span>
             </div>
             <div class="nav-stat" title="Инфо">
               <span class="nav-info-badge nav-info-badge-static">i</span>
-              <span id="nav-info-count">0</span>
+              <span class="visually-hidden">Примечания</span><span id="nav-info-count">0</span>
             </div>
           </div>
           <div class="nav-header">
             <span class="nav-title">Инструменты</span>
             <span id="nav-count">0</span>
           </div>
+          <div class="instrument-search">
+            <label class="visually-hidden" for="instrument-search">Поиск по тикеру или ISIN</label>
+            <input id="instrument-search" type="search" placeholder="Тикер или ISIN" autocomplete="off" disabled />
+          </div>
           <div id="nav-list" class="nav-list"></div>
         </div>
 
-        <div id="table-container" class="table-viewport movement-table-viewport" data-isin-layout="single-line">
+        <div id="table-container" class="table-viewport movement-table-viewport" data-isin-layout="single-line" data-columns="compact">
+          <p id="instrument-search-empty" class="movement-empty" role="status" hidden>Инструменты не найдены. Проверьте тикер или ISIN.</p>
           <div id="tables-wrapper"></div>
           <div class="content-placeholder" id="placeholder">
-            <div>Загрузите файл или выберите источник данных</div>
+            <div>Загрузите Excel и нажмите «Рассчитать», чтобы увидеть движение инструментов.</div>
           </div>
         </div>
       </div>
@@ -1169,6 +1245,27 @@
         const processBtn    = document.getElementById('process-btn');
         const resetBtn      = document.getElementById('reset-btn');
         const exportBtn     = document.getElementById('export-btn');
+        const chooseWorkbookBtn = document.getElementById('choose-workbook-btn');
+        const cancelWorkbookBtn = document.getElementById('cancel-workbook-btn');
+        const workspaceStatus = document.getElementById('workspace-status');
+        const workspaceTitle = document.getElementById('workspace-title');
+        const instrumentSearch = document.getElementById('instrument-search');
+        const instrumentSearchEmpty = document.getElementById('instrument-search-empty');
+        const movementColumnsBtn = document.getElementById('movement-columns-btn');
+        const movementHistoryHint = document.getElementById('movement-history-hint');
+        exportBtn.title = 'Сводный формируется по выбранному периоду. Дивиденды и РЕПО выгружаются полностью.';
+        document.addEventListener('click', event => {
+          document.querySelectorAll('.workspace-menu[open]').forEach(menu => {
+            if (!menu.contains(event.target) || event.target.closest('.workspace-menu-panel button:not(#theme-switch), .workspace-menu-panel a')) menu.open = false;
+          });
+        });
+        document.addEventListener('keydown', event => {
+          const menu = event.target.closest('.workspace-menu[open]');
+          if (menu && event.key === 'Escape') {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+          }
+        });
         const placeholder   = document.getElementById('placeholder');
         const tableContainer = document.getElementById('table-container');
         const tablesWrapper  = document.getElementById('tables-wrapper');
@@ -1184,11 +1281,16 @@ function openNav(){
   if (!navPanel || !navOverlay) return;
   navPanel.classList.add('open');
   navOverlay.classList.add('open');
+  navToggleBtn?.setAttribute('aria-expanded', 'true');
+  if (!instrumentSearch.disabled) instrumentSearch.focus();
 }
 function closeNav(){
   if (!navPanel || !navOverlay) return;
+  if (!navPanel.classList.contains('open')) return;
+  if (navPanel.contains(document.activeElement)) navToggleBtn?.focus();
   navPanel.classList.remove('open');
   navOverlay.classList.remove('open');
+  navToggleBtn?.setAttribute('aria-expanded', 'false');
 }
 
 if (navToggleBtn) navToggleBtn.addEventListener('click', () => {
@@ -1279,6 +1381,8 @@ window.addEventListener('keydown', (e) => {
         // ---- State ----
         let sourceMode = null; // null | 'excel' | 'hs'
         let selectedFile       = null;  // Excel
+        let workbookLoading = false;
+        let workbookExporting = false;
         let fullData           = null;
         let lastData           = null;
         let currentEditingCell = null;
@@ -1753,6 +1857,8 @@ window.addEventListener('keydown', (e) => {
           tabButtons.forEach(btn => {
             const isActive = btn.dataset.tab === name;
             btn.classList.toggle('tab-btn-active', isActive);
+            btn.setAttribute('aria-pressed', String(isActive));
+            if (isActive) workspaceTitle.textContent = btn.textContent.trim();
           });
           tabContents.forEach(cont => {
             const isActive = cont.dataset.tab === name;
@@ -1792,24 +1898,31 @@ window.addEventListener('keydown', (e) => {
 
         function updateButtonsState() {
           const hasFile = !!selectedFile;
+          const hasReport = !!fullData;
           const hasData = !!lastData && lastData.length > 1;
+          const busy = workbookLoading || movementBusy;
 
-          if (hasData) {
-            if (uploadBtn) uploadBtn.disabled = true;
-            if (hsBtn) hsBtn.disabled = true;
-            if (processBtn) processBtn.disabled = true;
-          } else {
-            const isExcel = sourceMode === 'excel';
-            const isHs = sourceMode === 'hs';
+          uploadBtn.hidden = hasFile || hasReport;
+          uploadBtn.disabled = sourceMode === 'hs' || busy;
+          chooseWorkbookBtn.textContent = hasReport ? 'Заменить Excel' : 'Загрузить Excel';
+          chooseWorkbookBtn.disabled = sourceMode === 'hs' || busy;
+          cancelWorkbookBtn.hidden = !hasFile;
+          cancelWorkbookBtn.disabled = busy;
+          if (hsBtn) hsBtn.disabled = hasReport || sourceMode === 'excel' || busy;
 
-            if (uploadBtn) uploadBtn.disabled = isHs;   
-            if (hsBtn) hsBtn.disabled = isExcel;        
+          processBtn.hidden = !hasFile;
+          processBtn.disabled = !hasFile || busy;
+          resetBtn.disabled = (!hasFile && !hasReport) || busy;
+          exportBtn.hidden = hasFile || !hasReport;
+          exportBtn.disabled = !hasData || busy || movementFailed || workbookExporting;
+          fileLabel.hidden = !hasReport || hasFile;
 
-            if (processBtn) processBtn.disabled = !hasFile;
-          }
-
-          resetBtn.disabled    = !hasFile && !fullData; 
-          exportBtn.disabled   = !hasData || movementBusy || movementFailed;                   
+          if (busy) workspaceStatus.textContent = 'Расчёт FIFO…';
+          else if (movementFailed) workspaceStatus.textContent = 'Ошибка расчёта FIFO';
+          else if (hasFile) workspaceStatus.textContent = selectedFile.name + ' · готов к расчёту';
+          else if (hasData) workspaceStatus.textContent = 'Расчёт готов · Правки: ' + reportChanges.length;
+          else workspaceStatus.textContent = hasReport ? 'За выбранный период движений нет' : 'Выберите Excel';
+          workspaceStatus.title = workspaceStatus.textContent;
           updateYearReportButtonState();
         }
 
@@ -1819,26 +1932,30 @@ window.addEventListener('keydown', (e) => {
           if (cbProcessBtn)        cbProcessBtn.disabled        = !cbSelectedFile;
         }
 
-        // ---- File picker by button ----
-        if (uploadBtn) {
-          uploadBtn.addEventListener('click', () => {
-            if (uploadBtn.disabled) return;
+        // The chosen file stays pending until the user starts the calculation.
+        for (const button of [uploadBtn, chooseWorkbookBtn]) {
+          button.addEventListener('click', () => {
+            if (button.disabled) return;
+            fileInput.value = '';
             fileInput.click();
           });
         }
 
         fileInput.addEventListener('change', () => {
           const file = fileInput.files[0];
-          if (file) {
-            selectedFile = file;
-            fileLabel.textContent = file.name;
-
-            if (!sourceMode) setSourceMode('excel'); 
-          } else {
-            selectedFile = null;
-            fileLabel.textContent = 'Файл не выбран';
-          }
+          if (!file) return;
+          selectedFile = file;
+          if (!sourceMode) setSourceMode('excel');
           updateButtonsState();
+          processBtn.focus();
+        });
+
+        cancelWorkbookBtn.addEventListener('click', () => {
+          selectedFile = null;
+          fileInput.value = '';
+          if (!fullData) setSourceMode(null);
+          updateButtonsState();
+          (exportBtn.hidden ? uploadBtn : exportBtn).focus();
         });
 
         if (dividendsFileInput) {
@@ -2733,7 +2850,6 @@ window.addEventListener('keydown', (e) => {
             }
 
             const headerInfo = extractHeaderInfoFromFiSheet(sheetFi);
-            setMeta(headerInfo);
 
             const headerIndex = rowsFi.findIndex(row =>
               row.some(cell => String(cell).trim().toUpperCase() === 'ISIN ЦБ')
@@ -2828,7 +2944,10 @@ window.addEventListener('keydown', (e) => {
 
             selectedPosition = null;
             positionDetail.hidden = true;
+            instrumentSearch.value = '';
             reportChanges = [];
+            editedCells = new Map();
+            setMeta(headerInfo);
             fullData = [header, ...dataRowsFi];
             lastData = fullData;
 
@@ -2837,7 +2956,7 @@ window.addEventListener('keydown', (e) => {
 
             buildYearFilterOptions(fullData, dateTradeIndex);
             await applyYearFilter();
-            if (generation !== reportGeneration) return;
+            if (generation !== reportGeneration || movementFailed) return;
 
             // Листы 2–4
             dividendsData      = null;
@@ -2867,6 +2986,8 @@ window.addEventListener('keydown', (e) => {
             renderSupplementaryReports();
 
             if (sourceLabelForUi) fileLabel.textContent = sourceLabelForUi;
+            selectedFile = null;
+            fileInput.value = '';
             switchTab('portfolio');
             updateButtonsState();
             saveLoadedReport();
@@ -2877,18 +2998,23 @@ window.addEventListener('keydown', (e) => {
           }
         }
 
-        processBtn.addEventListener('click', () => {
-          if (!selectedFile) {
-            alert('Сначала выберите Excel.');
-            return;
-          }
+        processBtn.addEventListener('click', async () => {
+          if (!selectedFile || workbookLoading) return;
+          const file = selectedFile;
           const generation = reportGeneration;
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            if (generation !== reportGeneration) return;
-            processWorkbookArrayBuffer(e.target.result, selectedFile.name);
-          };
-          reader.readAsArrayBuffer(selectedFile);
+          workbookLoading = true;
+          updateButtonsState();
+          try {
+            const buffer = await file.arrayBuffer();
+            if (generation === reportGeneration) await processWorkbookArrayBuffer(buffer, file.name);
+          } catch (error) {
+            console.error(error);
+            showWarning('Не удалось прочитать файл Excel.');
+          } finally {
+            workbookLoading = false;
+            updateButtonsState();
+            if (!exportBtn.hidden && !exportBtn.disabled) exportBtn.focus();
+          }
         });
 
         // ===== HS modal logic =====
@@ -2959,7 +3085,44 @@ window.addEventListener('keydown', (e) => {
           navRedCount    = 0;
           navInfoCount   = 0;
           updateNavStats();
+          updateInstrumentSearch();
         }
+
+        function updateInstrumentSearch() {
+          const query = instrumentSearch.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+          const items = [...navList.children];
+          let visible = 0;
+          for (const item of items) {
+            const matches = query.every(part => item.dataset.search.includes(part));
+            item.hidden = !matches;
+            const group = document.getElementById(item.dataset.target);
+            if (group) group.hidden = !matches;
+            if (matches) visible++;
+          }
+          instrumentSearch.disabled = !items.length;
+          navCount.textContent = query.length && items.length ? visible + ' из ' + items.length : String(items.length);
+          instrumentSearchEmpty.hidden = !query.length || !items.length || visible !== 0;
+          movementColumnsBtn.disabled = visible === 0;
+          movementHistoryHint.hidden = !tablesWrapper.querySelector('.table-wrapper:not([hidden]) .movement-history');
+        }
+
+        function updateMovementFooters() {
+          const full = tableContainer.dataset.columns === 'full';
+          for (const cell of tablesWrapper.querySelectorAll('[data-full-span]')) {
+            const span = Number(full ? cell.dataset.fullSpan : cell.dataset.compactSpan);
+            cell.hidden = span === 0;
+            cell.colSpan = Math.max(1, span);
+          }
+        }
+
+        instrumentSearch.addEventListener('input', updateInstrumentSearch);
+        movementColumnsBtn.addEventListener('click', () => {
+          const full = tableContainer.dataset.columns !== 'full';
+          tableContainer.dataset.columns = full ? 'full' : 'compact';
+          movementColumnsBtn.setAttribute('aria-pressed', String(full));
+          movementColumnsBtn.textContent = full ? 'Основные колонки' : 'Все колонки';
+          updateMovementFooters();
+        });
 
         // --- SCROLL SPY INIT ---
         function initScrollSpy() {
@@ -3039,6 +3202,11 @@ window.addEventListener('keydown', (e) => {
 
           const header = data[0];
           const rows   = data.slice(1);
+          const compactColumns = new Set([colNameIndex, colDirectionIndex, colDateIndex,
+            qtyColIndex, colCurrencyIndex, costColIndex, profitColIndex, balanceQtyColIndex]);
+          const renderedColumns = header.map((_, index) => index).filter(index => index !== profitKztColIndex);
+          const period = yearFilter.value;
+          const startDate = selectedPosition ? '' : /^\d{4}$/.test(period) ? period + '-01-01' : period === 'custom' ? dateFromInput.value : '';
 
           const isinTickers = {};
           if (isinColIndex != null && isinColIndex >= 0 &&
@@ -3084,6 +3252,7 @@ window.addEventListener('keydown', (e) => {
           }
 
           function styleMovementCell(cell, index) {
+            if (!compactColumns.has(index)) cell.classList.add('movement-extra');
             if (index === colDateIndex || normalizeKey(header[index]) === 'ДАТА ТОРГОВОЙ ОПЕРАЦИИ') cell.classList.add('movement-date');
             if (index === colCountryIndex || index === colCurrencyIndex || index === colMarketIndex) cell.classList.add('movement-short');
             if (index === priceColIndex) cell.classList.add('movement-price');
@@ -3122,13 +3291,17 @@ window.addEventListener('keydown', (e) => {
             if (!table) return;
             if (profitTotals.size) {
               const foot = document.createElement('tfoot');
-              const beforeProfit = profitColIndex - (profitKztColIndex >= 0 && profitKztColIndex < profitColIndex ? 1 : 0);
-              const afterProfit = header.length - beforeProfit - 1 - (profitKztColIndex >= 0 ? 1 : 0);
+              const beforeProfit = renderedColumns.filter(index => index < profitColIndex);
+              const afterProfit = renderedColumns.filter(index => index > profitColIndex);
+              function setSpan(cell, indexes) {
+                cell.dataset.fullSpan = String(indexes.length);
+                cell.dataset.compactSpan = String(indexes.filter(index => compactColumns.has(index)).length);
+              }
               for (const [currency, cents] of profitTotals) {
                 const line = document.createElement('tr');
                 const caption = document.createElement('th');
                 caption.scope = 'row';
-                caption.colSpan = beforeProfit;
+                setSpan(caption, beforeProfit);
                 caption.textContent = 'Итого · ' + currency;
                 line.appendChild(caption);
                 const amount = document.createElement('td');
@@ -3136,9 +3309,9 @@ window.addEventListener('keydown', (e) => {
                 amount.textContent = formatNumberComma(cents / 100);
                 amount.classList.add(profitTone(cents));
                 line.appendChild(amount);
-                if (afterProfit > 0) {
+                if (afterProfit.length) {
                   const rest = document.createElement('td');
-                  rest.colSpan = afterProfit;
+                  setSpan(rest, afterProfit);
                   line.appendChild(rest);
                 }
                 foot.appendChild(line);
@@ -3205,6 +3378,11 @@ window.addEventListener('keydown', (e) => {
               wrapper = document.createElement('div');
               wrapper.className = 'table-wrapper';
               wrapper.id = sectionId;
+              const groupLabel = document.createElement('h2');
+              groupLabel.className = 'movement-group-label';
+              groupLabel.tabIndex = -1;
+              groupLabel.textContent = label || 'Инструмент без тикера и ISIN';
+              wrapper.appendChild(groupLabel);
 
               const hasMissingForGroup =
                 missingArrivalKeys && missingArrivalKeys.has(currentKey);
@@ -3241,6 +3419,7 @@ window.addEventListener('keydown', (e) => {
                 if (colIndex === profitKztColIndex) return;
 
                 const th = document.createElement('th');
+                th.scope = 'col';
                 const shortHeaders = {
                   [colDateIndex]: 'Дата сделки', [colCountryIndex]: 'Страна', [colCurrencyIndex]: 'Валюта',
                   [colDirectionIndex]: 'Операция', [qtyColIndex]: 'Кол-во ЦБ',
@@ -3360,13 +3539,23 @@ window.addEventListener('keydown', (e) => {
               if (td.textContent && td.matches('.movement-number, .movement-date, .movement-identifier')) {
                 td.title = [td.textContent, td.title].filter(Boolean).join(' · ');
               }
+              if (startDate && colIndex === colDateIndex) {
+                const date = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(cell).trim());
+                if (date && (date[3] + '-' + date[2] + '-' + date[1]) < startDate) {
+                  const history = document.createElement('small');
+                  history.className = 'movement-history';
+                  history.textContent = 'История для FIFO';
+                  td.appendChild(history);
+                }
+              }
               tr.appendChild(td);
             });
             tbody.appendChild(tr);
           });
 
           if (table) finalizeGroup();
-          
+          updateMovementFooters();
+          updateInstrumentSearch();
           setTimeout(initScrollSpy, 100);
         }
 
@@ -3441,8 +3630,10 @@ window.addEventListener('keydown', (e) => {
 
         function addNavItem(label, tableEl, hasRed, hasYellow, hasEditedRed, hasEditedYellow, hasMissingArrival, hasMultipleTickers) {
           if (!navList) return;
-          const item = document.createElement('div');
+          const item = document.createElement('button');
+          item.type = 'button';
           item.className = 'nav-item';
+          item.dataset.search = String(label ?? '').toUpperCase();
           
           const targetId = tableEl.parentElement.id; 
           item.setAttribute('data-target', targetId);
@@ -3466,21 +3657,17 @@ window.addEventListener('keydown', (e) => {
             badge.className = 'nav-info-badge';
             badge.textContent = 'i';
             badge.title = 'По данному ISIN в отчёте встретилось несколько разных тикеров. FIFO и средняя цена рассчитываются отдельно по связке ISIN+тикер.';
-            badge.addEventListener('click', (e) => e.stopPropagation());
             item.appendChild(badge);
           }
 
           item.addEventListener('click', () => {
-             const targetEl = document.getElementById(targetId);
-             if (targetEl) {
-                 targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                 document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
-                 item.classList.add('active');
-             }
-            if (typeof isTouch !== 'undefined' && isTouch) {
-  closeNav();
-}
-
+            const target = document.getElementById(targetId);
+            if (!target) return;
+            if (navPanel.classList.contains('open')) closeNav();
+            target.querySelector('.movement-group-label').focus({ preventScroll: true });
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.querySelectorAll('.nav-item').forEach(button => button.classList.remove('active'));
+            item.classList.add('active');
           });
 
           if (hasYellow) navYellowCount++;
@@ -3489,7 +3676,6 @@ window.addEventListener('keydown', (e) => {
           updateNavStats();
 
           navList.appendChild(item);
-          if (navCount) navCount.textContent = navList.children.length.toString();
         }
 
         function startEditing(td) {
@@ -3645,7 +3831,9 @@ function attachLongPressEdit(table){
         }
 
         resetBtn.addEventListener('click', () => {
+          if (!confirm('Очистить текущий отчёт и его правки в браузере?')) return;
           reportGeneration++;
+          instrumentSearch.value = '';
           reportChanges = [];
           reportSources = {};
           try {
@@ -3737,6 +3925,7 @@ function attachLongPressEdit(table){
             operation: [row[colDateIndex], row[colNameIndex], row[colIsinIndex]].filter(Boolean).join(' · '),
             time: new Date().toISOString(), restored
           });
+          updateButtonsState();
         }
 
         function validReportSnapshot(saved) {
@@ -3883,13 +4072,15 @@ function attachLongPressEdit(table){
         });
 
         exportBtn.addEventListener('click', async () => {
-          exportBtn.disabled = true;
+          workbookExporting = true;
+          updateButtonsState();
           try {
             await exportReportWorkbook();
           } catch (error) {
             console.error(error);
             alert('Не удалось сформировать оформленный Excel. Попробуйте ещё раз.');
           } finally {
+            workbookExporting = false;
             updateButtonsState();
           }
         });

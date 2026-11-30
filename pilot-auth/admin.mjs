@@ -105,7 +105,7 @@ function startActivityClient(canManage) {
     }
   }
   function start() {
-    const toolbar = document.querySelector('.toolbar .toolbar-group:nth-child(2)');
+    const toolbar = document.getElementById('profile-actions') ?? document.querySelector('.toolbar .toolbar-group:nth-child(2)');
     if (canManage && toolbar) {
       const link = document.createElement('a');
       link.href = '/admin';
