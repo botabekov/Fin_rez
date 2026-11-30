@@ -1,0 +1,19 @@
+name = "fin-rez-auth-pilot"
+main = "worker.mjs"
+compatibility_date = "2026-11-27"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fin-rez-auth-pilot"
+database_id = "73c290d2-48e7-4a53-a2cb-44b85cc5420b"
+
+[triggers]
+crons = ["*/15 * * * *"]

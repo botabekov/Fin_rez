@@ -3,6 +3,7 @@ import { renderAuthPage } from './auth-page.mjs';
 import { createIdentityProvider } from './supabase.mjs';
 import { recordMetric } from './metrics.mjs';
 import { calculateFixture, renderMetrics, renderPilot } from './pilot-page.mjs';
+import { handleFifo } from './fifo.mjs';
 
 const otpDuration = 10 * 60;
 const passwordDuration = 5 * 60;
@@ -170,17 +171,28 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
     async getSession(token) {
       const session = await getSession(token);
       if (!session?.account_email) return null;
-      return { verifiedEmail: true, stage: session.stage, tokenHash: session.token_hash,
+      return { verifiedEmail: true, stage: session.stage, tokenHash: session.token_hash, userId: session.user_id,
         role: session.account_email === normalizeEmail(env.ADMIN_EMAIL) ? 'admin' : 'member' };
     },
     auth,
-    assets: (request, session) => new URL(request.url).pathname === '/'
-      ? renderPilot(null, session.role === 'admin') : new Response(null, { status: 404 }),
+    async assets(request, session) {
+      const url = new URL(request.url);
+      if (url.pathname === '/session.js') {
+        const key = await digest([env.RATE_KEY, 'report-storage', session.userId].join('\n'));
+        const body = `window.finRezStorageKey = ${JSON.stringify(key)};`;
+        return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
+      }
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      return url.pathname === '/' ? renderPilot(null, session.role === 'admin') : new Response(null, { status: 404 });
+    },
     async api(request, session) {
       const path = new URL(request.url).pathname;
       if (path === '/auth/logout' && request.method === 'POST') {
         await prepare('DELETE FROM sessions WHERE token_hash = ?', session.tokenHash).run();
         return redirect('/login', expiredCookie);
+      }
+      if (path === '/api/fifo' && request.method === 'POST') {
+        return handleFifo(request);
       }
       if (path === '/api/calculate' && request.method === 'POST') {
         const result = calculateFixture();
@@ -207,7 +219,7 @@ export default {
       const rateKey = env.RATE_KEY || (await env.DB.prepare("SELECT value FROM pilot_config WHERE name = 'rate_key'").first())?.value;
       const settings = {
         DB: env.DB, ORIGIN: env.ORIGIN, ADMIN_EMAIL: env.ADMIN_EMAIL,
-        RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0'
+        RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0', ASSETS: env.ASSETS
       };
       return await createPilot(settings, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
     } catch {

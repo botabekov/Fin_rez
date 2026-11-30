@@ -1,0 +1,4641 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Финансовый анализ (FIFO + KZT Eq)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+  <style>
+    :root {
+      --primary: var(--tone-2563eb, #2563eb);
+      --primary-hover: var(--tone-1d4ed8, #1d4ed8);
+      --primary-light: var(--tone-eff6ff, #eff6ff);
+      
+      --danger: var(--tone-dc2626, #dc2626);
+      --danger-bg: var(--tone-fef2f2, #fef2f2);
+      --danger-border: var(--tone-fecaca, #fecaca);
+      
+      --success: var(--tone-16a34a, #16a34a);
+      --success-bg: var(--tone-f0fdf4, #f0fdf4);
+      
+      --warning: var(--tone-ca8a04, #ca8a04);
+      --warning-bg: var(--tone-fefce8, #fefce8);
+      
+      --text-main: var(--tone-1e293b, #1e293b);
+      --text-secondary: var(--tone-64748b, #64748b);
+      --text-disabled: var(--tone-94a3b8, #94a3b8);
+      
+      --border: var(--tone-e2e8f0, #e2e8f0);
+      --bg-body: var(--tone-f8fafc, #f8fafc);
+      --bg-surface: var(--tone-ffffff, #ffffff);
+      
+      --radius: 6px;
+      --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+      --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    }
+
+    * { box-sizing: border-box; }
+    
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI", sans-serif;
+      background: var(--bg-body);
+      color: var(--text-main);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--tone-cbd5e1, #cbd5e1); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--tone-94a3b8, #94a3b8); }
+
+    .app {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* === HEADER / TOOLBAR === */
+    .toolbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border);
+    }
+    .toolbar-group:last-child { border-right: none; margin-left: auto; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-main);
+      font-weight: 500;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .btn:hover:not([disabled]) { background: var(--tone-f1f5f9, #f1f5f9); border-color: var(--tone-cbd5e1, #cbd5e1); }
+    .btn:active:not([disabled]) { transform: translateY(1px); }
+    
+    .btn[disabled] { 
+      opacity: 1; 
+      cursor: not-allowed; 
+      background: var(--tone-f1f5f9, #f1f5f9) !important; 
+      color: var(--text-disabled) !important; 
+      border-color: var(--tone-e2e8f0, #e2e8f0) !important;
+      box-shadow: none;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover:not([disabled]) { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+    .btn-danger:hover:not([disabled]) { background: var(--tone-fee2e2, #fee2e2); }
+
+    .btn-success { background: var(--success-bg); color: var(--success); border-color: var(--tone-bbf7d0, #bbf7d0); }
+    .btn-success:hover:not([disabled]) { background: var(--tone-dcfce7, #dcfce7); }
+
+    #tax-report-link {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+      text-decoration: none;
+    }
+    #tax-report-link:hover { background: var(--tone-dbeafe, #dbeafe); }
+
+    .btn-selected {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .source-actions { display: flex; gap: 6px; }
+
+    .file-wrapper {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 150px;
+      max-width: 300px;
+    }
+    .file-label {
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-secondary);
+      font-size: 11px;
+    }
+    .file-input { display: none; }
+
+    /* Updated Filter Styles */
+    .toolbar-filter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toolbar-filter label { font-weight: 600; color: var(--text-secondary); font-size: 12px; }
+    .toolbar-filter select, .toolbar-filter input[type="date"] {
+      padding: 4px 8px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      outline: none;
+      font-size: 12px;
+      color: var(--text-main);
+      font-family: inherit;
+    }
+    .toolbar-filter input[type="date"]:disabled {
+        background: var(--tone-f1f5f9, #f1f5f9);
+        color: var(--tone-94a3b8, #94a3b8);
+        cursor: not-allowed;
+    }
+    .custom-date-range {
+      display: none; 
+      align-items: center;
+      gap: 4px;
+    }
+    .custom-date-range.active {
+      display: flex;
+    }
+
+    .hint-container { display: flex; gap: 6px; }
+    .hint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--tone-f1f5f9, #f1f5f9);
+      color: var(--text-secondary);
+      font-size: 10px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; }
+    .dot-yellow { background: var(--tone-facc15, #facc15); box-shadow: 0 0 0 1px var(--tone-eab308, #eab308); }
+    .dot-red { background: var(--tone-ef4444, #ef4444); box-shadow: 0 0 0 1px var(--tone-dc2626, #dc2626); }
+
+    .meta-bar {
+      background: var(--bg-body);
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .meta-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      padding: 6px 10px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .meta-card label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .meta-card input {
+      border: none;
+      background: transparent;
+      font-weight: 600;
+      color: var(--text-main);
+      font-size: 13px;
+      width: 100%;
+      outline: none;
+      font-family: inherit;
+      border-radius: 4px;
+    }
+    .meta-card input::placeholder { color: var(--tone-cbd5e1, #cbd5e1); }
+
+    /* !!! Стили для редактируемых полей !!! */
+    #meta-fio {
+        transition: background-color 0.2s, box-shadow 0.2s;
+    }
+    #meta-fio[readonly] {
+        cursor: pointer;
+    }
+    #meta-fio[readonly]:hover {
+        background-color: var(--tone-f1f5f9, #f1f5f9);
+        box-shadow: 0 0 0 1px var(--tone-cbd5e1, #cbd5e1);
+    }
+    #meta-fio:not([readonly]) {
+        background-color: var(--tone-ffffff, #ffffff);
+        box-shadow: 0 0 0 2px var(--primary);
+        cursor: text;
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 2px;
+      padding: 0 16px;
+      background: var(--bg-body);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover:not([disabled]) { color: var(--primary); background: rgba(37, 99, 235, 0.05); }
+    .tab-btn-active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+    .tab-btn[disabled] { opacity: 0.4; cursor: default; }
+
+    .tab-content {
+      flex: 1;
+      display: none;
+      position: relative;
+      overflow: hidden;
+    }
+    .tab-content-active { display: flex; }
+    
+    .fi-layout {
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cell-edit-currency { cursor: text; }
+
+    #tab-portfolio {
+      min-height: 0;
+      flex-direction: column;
+      overflow: auto;
+      padding: 12px;
+    }
+
+    #portfolio-rows td.duplicate-isin {
+      background: var(--tone-fef3c7, #fef3c7);
+      color: var(--tone-78350f, #78350f);
+      font-weight: 600;
+    }
+
+    #portfolio-table-wrapper {
+      flex: none;
+      overflow-x: auto;
+    }
+
+    #tab-fi > .fi-layout { flex: 1; min-height: 0; }
+
+    .nav-panel {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+    }
+    
+    .nav-stats {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      background: var(--tone-f8fafc, #f8fafc);
+    }
+    .nav-stat { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; cursor: help;}
+
+    .nav-header {
+      padding: 8px 10px;
+      background: var(--tone-f1f5f9, #f1f5f9);
+      font-size: 10px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .nav-list {
+      flex: 1;
+      overflow-y: auto;
+      scroll-behavior: smooth; /* Плавный скролл для меню */
+    }
+    .nav-item {
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      cursor: pointer;
+      transition: background 0.15s;
+      position: relative;
+      border-left: 3px solid transparent; /* Подготовка под активный статус */
+    }
+    .nav-item:hover { background: var(--primary-light); color: var(--primary); }
+    
+    /* --- АКТИВНЫЙ ЭЛЕМЕНТ (SCROLLSPY) --- */
+    .nav-item.active {
+        background: var(--primary-light);
+        border-left-color: var(--primary);
+        color: var(--primary);
+        font-weight: 700;
+        box-shadow: inset 2px 0 0 0 var(--primary);
+    }
+    
+    .nav-item-yellow { background: var(--tone-fffbeb, #fffbeb); border-left: 3px solid var(--tone-facc15, #facc15); }
+    .nav-item-red { background: var(--tone-fef2f2, #fef2f2); border-left: 3px solid var(--tone-ef4444, #ef4444); }
+
+    /* --- NEW NAV COLORS (Ваши цвета) --- */
+    .nav-item-edited-red { background: var(--tone-E5CCFF, #E5CCFF) !important; border-left: 3px solid var(--tone-a855f7, #a855f7) !important; color: var(--tone-6b21a8, #6b21a8) !important; }
+    .nav-item-edited-yellow { background: var(--tone-CCE5FF, #CCE5FF) !important; border-left: 3px solid var(--tone-3b82f6, #3b82f6) !important; color: var(--tone-1e40af, #1e40af) !important; }
+
+    .nav-info-badge {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--tone-fef9c3, #fef9c3); color: var(--tone-854d0e, #854d0e); border: 1px solid var(--tone-fde047, #fde047);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: bold;
+    }
+    .nav-info-badge-static {
+        position: static; transform: none; display: inline-flex;
+    }
+
+    .table-viewport {
+      flex: 1;
+      overflow: auto;
+      padding: 12px;
+      background: var(--bg-body);
+      position: relative;
+      scroll-behavior: smooth; /* Плавный скролл для контента */
+    }
+
+    .table-wrapper {
+      background: var(--bg-surface);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+      overflow: hidden; 
+      /* Для корректной работы ScrollSpy привязки */
+      scroll-margin-top: 10px;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      table-layout: auto;
+    }
+    
+    .data-table th, .data-table td {
+      padding: 3px 5px;
+      border: 1px solid var(--border);
+      vertical-align: middle;
+      line-height: 1.2;
+      white-space: normal;
+      word-wrap: break-word;
+      text-align: center;
+    }
+    
+    .data-table td:nth-child(3), .data-table th:nth-child(3) {
+        max-width: 180px;
+        min-width: 100px;
+    }
+
+    #table-container { min-width: 0; }
+    #table-container .table-wrapper { overflow-x: auto; }
+    #table-container .fifo-average-col { min-width: 116px; }
+    #table-container td.fifo-average-col { white-space: nowrap; }
+
+    #position-detail:not([hidden]) + .instrument-detail-layout .nav-panel {
+      display: none;
+    }
+
+    .movement-table-viewport .data-table {
+      font-size: 11px;
+      color: var(--tone-26354a, #26354a);
+    }
+
+    .movement-table-viewport .data-table :is(th, td) {
+      border-color: var(--tone-e1e8f0, #e1e8f0);
+      padding: 6px 5px;
+      line-height: 1.35;
+    }
+
+    .movement-table-viewport .data-table th {
+      color: var(--tone-43556c, #43556c);
+      font-size: 10px;
+      letter-spacing: 0;
+      text-transform: none;
+      vertical-align: middle;
+      background: var(--tone-f4f7fb, #f4f7fb);
+    }
+
+    .movement-table-viewport tbody tr:hover td:not(.calc-col) {
+      box-shadow: inset 0 1px var(--tone-dbe6f1, #dbe6f1), inset 0 -1px var(--tone-dbe6f1, #dbe6f1);
+    }
+
+    .movement-table-viewport td.movement-description {
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+
+    .movement-table-viewport td.movement-number {
+      text-align: right;
+      overflow-wrap: normal;
+    }
+
+    .movement-table-viewport th.movement-identifier {
+      width: 108px;
+      min-width: 108px;
+    }
+
+    .movement-table-viewport td.movement-identifier {
+      font-family: inherit;
+      letter-spacing: 0;
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
+
+    .movement-table-viewport th.movement-key-value {
+      background: var(--tone-e7eff8, #e7eff8);
+      color: var(--tone-253e58, #253e58);
+    }
+
+    .movement-table-viewport td.movement-key-value {
+      font-weight: 600;
+    }
+
+    .movement-table-viewport td.movement-key-value:not([class*="cell-edit"]) {
+      background: var(--tone-f1f6fc, #f1f6fc);
+    }
+
+    @media (min-width: 1280px) {
+      .movement-table-viewport th.movement-name { width: 8.5%; }
+      .movement-table-viewport th.movement-operation { width: 8%; }
+    }
+
+    .cell-isin { font-family: monospace; letter-spacing: -0.5px; }
+
+    .data-table th {
+      background: var(--tone-f8fafc, #f8fafc);
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-transform: uppercase;
+      font-size: 9px;
+      letter-spacing: 0.02em;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      
+      vertical-align: top; 
+      text-align: center;
+    }
+    
+    .calc-col {
+      background: var(--tone-eff6ff, #eff6ff) !important;
+      font-weight: 600;
+      color: var(--tone-1e3a8a, #1e3a8a); 
+      border-color: var(--tone-dbeafe, #dbeafe) !important;
+    }
+    
+    .cell-edit-red { background: var(--tone-fef2f2, #fef2f2); border: 1px dashed var(--danger); cursor: text; }
+    .cell-edit-yellow { background: var(--tone-fefce8, #fefce8); border: 1px dashed var(--warning); cursor: text; }
+
+    .cell-readonly {
+      background: var(--tone-f8fafc, #f8fafc);
+      border: 1px solid var(--tone-e2e8f0, #e2e8f0);
+      color: var(--tone-64748b, #64748b);
+      cursor: not-allowed;
+    }
+
+    
+    .cell-edited-red { background: var(--tone-eff6ff, #eff6ff); color: var(--primary); font-weight: 600; }
+    .cell-edited-yellow { background: var(--tone-eff6ff, #eff6ff); color: var(--primary); font-weight: 600; }
+
+    .cell-edit-name { cursor: text; transition: background 0.2s; }
+    .cell-edit-name:hover { background: var(--tone-fff7ed, #fff7ed); }
+    
+    /* Стили для редактируемых ячеек ПЕРЕВОДА */
+    .cell-edit-transfer { cursor: text; transition: background 0.2s; }
+    .cell-edit-transfer:hover { background: var(--tone-fff7ed, #fff7ed); }
+
+    .cell-edit-name[contenteditable="true"],
+    .cell-edit-transfer[contenteditable="true"],
+    [contenteditable="true"] {
+      background: var(--tone-ffffff, #fff);
+      outline: 2px solid var(--primary);
+      box-shadow: var(--shadow-md);
+      z-index: 10;
+      padding: 4px 6px;
+    }
+
+    .market-highlight { border-bottom: 2px solid var(--tone-facc15, #facc15) !important; }
+
+    .warning-bar {
+      background: var(--tone-fee2e2, #fee2e2); color: var(--tone-991b1b, #991b1b);
+      padding: 6px 12px; font-size: 11px; font-weight: 500;
+      border-bottom: 1px solid var(--tone-fecaca, #fecaca);
+      text-align: center; display: none;
+    }
+
+    .local-warning {
+      margin: 8px; padding: 8px;
+      background: var(--tone-fff1f2, #fff1f2); border: 1px solid var(--tone-fda4af, #fda4af);
+      color: var(--tone-9f1239, #9f1239); border-radius: var(--radius);
+      font-size: 11px; display: flex; align-items: center; gap: 6px;
+    }
+    .local-note {
+      margin: 8px; padding: 8px;
+      background: var(--tone-fffbeb, #fffbeb); border: 1px solid var(--tone-fcd34d, #fcd34d);
+      color: var(--tone-92400e, #92400e); border-radius: var(--radius);
+      font-size: 11px;
+    }
+
+    .content-placeholder {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: var(--text-secondary);
+      background: var(--bg-body);
+    }
+    .content-placeholder::before {
+      content: '📊'; font-size: 32px; margin-bottom: 12px; opacity: 0.5;
+    }
+
+    .simple-table-container {
+      width: 100%; height: 100%; overflow: auto; padding: 16px;
+    }
+    .simple-table-container .table-wrapper { max-width: 100%; overflow-x: auto; }
+    .simple-table-container .data-table {
+      width: 100%;
+      table-layout: auto;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .simple-table-container .data-table :is(th, td) {
+      padding: 9px 7px;
+      line-height: 1.45;
+      vertical-align: middle;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      border-color: var(--border);
+    }
+    .simple-table-container .data-table th {
+      font-size: 11.5px;
+      background: var(--tone-f4f7fb, #f4f7fb);
+      color: var(--text-main);
+    }
+    .simple-table-container .data-table .report-description { min-width: 14ch; }
+    .simple-table-container .data-table td.report-description { text-align: left; }
+    .simple-table-container .data-table td.report-number {
+      white-space: nowrap;
+      text-align: right;
+    }
+    .simple-table-container .data-table td.report-code { white-space: nowrap; }
+    .sub-upload-panel {
+      background: var(--bg-surface);
+      padding: 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      font-size: 12px;
+    }
+
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center; justify-content: center;
+      z-index: 9999;
+    }
+    .modal {
+      background: var(--bg-surface);
+      border-radius: 12px;
+      box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1);
+      width: 100%; max-width: 480px;
+      padding: 24px;
+      border: 1px solid var(--border);
+    }
+    .modal-title {
+      font-size: 16px; font-weight: 700; color: var(--text-main);
+      margin-bottom: 16px; text-align: center;
+    }
+    .modal-field input {
+      width: 100%; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 14px; outline: none;
+      margin-bottom: 20px;
+      transition: border-color 0.2s;
+    }
+    .modal-field input:focus { border-color: var(--primary); ring: 2px solid var(--primary-light); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+   /* Оверлей под выезжающее меню */
+.nav-overlay{
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: none;
+  z-index: 55;
+}
+
+/* Кнопка "Инструменты" на десктопе скрыта */
+#nav-toggle-btn{ display: none; }
+
+@media (max-width: 1100px) {
+  .meta-grid { grid-template-columns: 1fr; }
+}
+
+/* Мобилка */
+@media (max-width: 820px) {
+  body { font-size: 14px; }
+
+  .toolbar{
+    position: sticky;
+    top: 0;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .toolbar-group{
+    width: 100%;
+    border-right: none;
+    padding-right: 0;
+    flex-wrap: wrap;
+  }
+  .toolbar-group:last-child{ margin-left: 0; }
+
+  .btn{
+    min-height: 40px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .file-wrapper{
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .toolbar-filter{
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .toolbar-filter select,
+  .toolbar-filter input[type="date"]{
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  /* На мобилке показываем кнопку открытия меню */
+  #nav-toggle-btn{ display: inline-flex; }
+
+  /* Tabs: горизонтальный скролл */
+  .tabs{
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tab-btn{
+    white-space: nowrap;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  /* Меню инструментов превращаем в выезжающую панель */
+  .fi-layout{ position: relative; }
+
+  .nav-panel{
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(82vw, 340px);
+    transform: translateX(-110%);
+    transition: transform 0.2s ease;
+    z-index: 60;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  .nav-panel.open{
+    transform: translateX(0);
+  }
+
+  .nav-overlay.open{ display: block; }
+
+  .table-viewport{
+    padding: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table{ font-size: 12px; }
+  .data-table th{ font-size: 10px; }
+  .data-table th, .data-table td{
+    padding: 6px 6px;
+  }
+
+  .table-wrapper{
+    scroll-margin-top: 140px;
+  }
+}
+
+
+    #table-container .table-wrapper { min-width: 0; max-width: 100%; overflow-x: auto; }
+    #table-container table.data-table {
+      width: 100%;
+      table-layout: auto;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    #table-container table.data-table :is(th, td) {
+      padding: 9px 6px;
+      line-height: 1.45;
+      white-space: normal;
+      overflow-wrap: normal;
+      word-break: normal;
+      hyphens: manual;
+      vertical-align: middle;
+    }
+    #table-container table.data-table th {
+      font-size: 11.5px;
+      line-height: 1.35;
+      text-align: center;
+    }
+    #table-container table.data-table .movement-description { min-width: 10ch; }
+    #table-container table.data-table :is(.movement-name, .movement-operation) { min-width: 17ch; }
+    #table-container table.data-table .movement-identifier { min-width: 13ch; }
+    #table-container table.data-table :is(.movement-short, th:first-child) { min-width: 4ch; }
+    #table-container table.data-table td:is(.movement-date, .movement-number, .movement-identifier) {
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
+    #table-container table.data-table td.movement-number { text-align: right; }
+    #table-container table.data-table td:is(.movement-date, .movement-short) { text-align: center; }
+
+    #table-container .data-table tfoot th { text-align: right; }
+    #table-container .data-table tfoot :is(th, td) { border-top: 2px solid var(--border); font-weight: 700; }
+    #table-container .data-table td.movement-loss { background: #fee2e2; color: #861d24; }
+    #table-container .data-table td.movement-gain { background: #dcfce7; color: #14532d; }
+    :root[data-theme="dark"] #table-container td.movement-loss { background: #54292d; color: #ffc6c9; }
+    :root[data-theme="dark"] #table-container td.movement-gain { background: #194033; color: #baf2d1; }
+
+    /* Compact desktop view keeps the instrument index alongside the full history. */
+    @media (min-width: 1025px) {
+      .instrument-detail-layout .nav-panel { width: clamp(132px, 8.5vw, 160px); }
+      .instrument-detail-layout .nav-item { padding: 4px 5px; font-size: 10px; line-height: 1.35; }
+      .instrument-detail-layout .nav-header,
+      .instrument-detail-layout .nav-stats { padding: 6px; }
+      #table-container { padding: 6px; }
+      #table-container table.data-table { font-size: clamp(10px, .6vw, 11.5px); }
+      #table-container table.data-table :is(th, td) { padding: 6px 3px; line-height: 1.3; }
+      #table-container table.data-table th { font-size: clamp(10px, .56vw, 11px); }
+      #table-container table.data-table :is(.movement-name, .movement-operation) { min-width: 12ch; }
+      #table-container table.data-table .movement-description { min-width: 9ch; }
+      #table-container table.data-table .movement-identifier { min-width: 12ch; }
+      #table-container table.data-table .fifo-average-col { min-width: 10ch; }
+      #table-container table.data-table :is(th, td):nth-child(3) { min-width: 0; }
+    }
+
+    :root[data-theme="dark"] { color-scheme: dark; --tone-2563eb: #689aff;
+      --tone-1d4ed8: #6d94ff;
+      --tone-eff6ff: #21272e;
+      --tone-dc2626: #ff6f6f;
+      --tone-fef2f2: #2b2222;
+      --tone-fecaca: #522929;
+      --tone-16a34a: #7ff0a9;
+      --tone-f0fdf4: #232e26;
+      --tone-ca8a04: #ffd468;
+      --tone-fefce8: #353424;
+      --tone-1e293b: #cdd6e4;
+      --tone-64748b: #a8b5c7;
+      --tone-94a3b8: #4b5768;
+      --tone-e2e8f0: #32373e;
+      --tone-f8fafc: #232426;
+      --tone-ffffff: #1f1f1f;
+      --tone-cbd5e1: #505862;
+      --tone-f1f5f9: #272a2d;
+      --tone-fee2e2: #3b2525;
+      --tone-bbf7d0: #326243;
+      --tone-dcfce7: #284130;
+      --tone-dbeafe: #263242;
+      --tone-facc15: #ffee5c;
+      --tone-eab308: #ffe65d;
+      --tone-ef4444: #fc7373;
+      --tone-fef3c7: #554d29;
+      --tone-78350f: #ffcdaf;
+      --tone-fffbeb: #322f22;
+      --tone-E5CCFF: #3c2850;
+      --tone-a855f7: #5b189a;
+      --tone-6b21a8: #bd82ee;
+      --tone-CCE5FF: #283c50;
+      --tone-3b82f6: #6da6ff;
+      --tone-1e40af: #7e99f2;
+      --tone-fef9c3: #59552a;
+      --tone-854d0e: #ffdca9;
+      --tone-fde047: #a28b10;
+      --tone-26354a: #cad6e7;
+      --tone-e1e8f0: #32383e;
+      --tone-43556c: #a7b6c8;
+      --tone-f4f7fb: #24272a;
+      --tone-dbe6f1: #333b44;
+      --tone-e7eff8: #2a3037;
+      --tone-253e58: #c4d8ed;
+      --tone-f1f6fc: #24282d;
+      --tone-1e3a8a: #aec4ff;
+      --tone-fff7ed: #302a22;
+      --tone-991b1b: #ea8585;
+      --tone-fff1f2: #2c2122;
+      --tone-fda4af: #7d363e;
+      --tone-9f1239: #f07f9e;
+      --tone-fcd34d: #9f7e13;
+      --tone-92400e: #ffcca4; }
+    #theme-switch { position:relative; flex:none; width:36px; height:22px; padding:0; border:1px solid #9399a1; border-radius:20px; background:#a4a9b0; cursor:pointer; }
+    #theme-switch::before { content:'☀'; position:absolute; left:2px; top:2px; width:16px; height:16px; line-height:16px; border-radius:50%; background:white; color:#505761; box-shadow:0 1px 3px #0004; transition:transform .16s; }
+    #theme-switch[aria-checked="true"] { background:#327be8; border-color:#327be8; }
+    #theme-switch[aria-checked="true"]::before { content:'☾'; transform:translateX(14px); }
+    #theme-switch:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+    @media (prefers-reduced-motion:reduce) { #theme-switch::before { transition:none; } }
+</style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="/session.js"></script>
+  <script src="./fin-rez-excel.js" defer></script>
+<script>(() => {
+  const preference = matchMedia('(prefers-color-scheme: dark)');
+  const key = 'fin-rez:theme';
+  let choice;
+  try { choice = localStorage.getItem(key); } catch {}
+  function apply() {
+    const dark = choice === 'dark' || (choice !== 'light' && preference.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.getElementById('theme-switch')?.setAttribute('aria-checked', String(dark));
+  }
+  apply();
+  preference.addEventListener('change', apply);
+  document.addEventListener('DOMContentLoaded', () => {
+    apply();
+    document.getElementById('theme-switch').addEventListener('click', () => {
+      choice = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      apply();
+      try { localStorage.setItem(key, choice); } catch {}
+    });
+  });
+})();</script>
+</head>
+<body>
+
+<dialog id="project-dialog" aria-labelledby="project-title" style="width:min(760px, 92vw); max-height:85vh; border:1px solid #cbd5e1; border-radius:8px">
+  <h2 id="project-title">История и версии</h2>
+  <p>Версии хранятся в этом браузере. Копия содержит текущий отчёт и его правки.</p>
+  <button class="btn" id="version-save" type="button">Сохранить версию</button>
+  <button class="btn" id="project-save" type="button">Скачать копию</button>
+  <button class="btn" id="project-open" type="button">Открыть копию</button>
+  <input hidden id="project-file" type="file" accept=".json,application/json">
+  <p id="project-status" role="status"></p>
+  <h3>Версии</h3><ul id="version-list"></ul>
+  <h3>Правки текущего отчёта</h3><ol id="change-list"></ol>
+  <form method="dialog"><button class="btn">Закрыть</button></form>
+</dialog>
+<dialog id="four-dialog" aria-labelledby="four-title" style="width:min(460px, 92vw); border:1px solid #cbd5e1; border-radius:8px">
+  <form id="four-form">
+    <h2 id="four-title">Выгрузить 4 формы</h2>
+    <p id="four-account"></p>
+    <p>В Excel попадут все строки загруженных форм с текущими правками.</p>
+    <p><label>Начало периода <input id="four-start" type="date" required></label></p>
+    <p><label>Конец периода <input id="four-end" type="date" required></label></p>
+    <p><label><input id="four-confirm" type="checkbox" required> Подтверждаю, что формы относятся к одному счёту и периоду, а остатки ЦБ сформированы на конец периода.</label></p>
+    <p id="four-status" role="status"></p>
+    <button class="btn btn-primary">Скачать Excel</button>
+    <button class="btn" id="four-cancel" type="button">Отмена</button>
+  </form>
+</dialog>
+<div class="app">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <div class="source-actions">
+        <button class="btn" id="upload-btn" type="button">Excel файл</button>
+      </div>
+      <input id="file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+      <div class="file-wrapper">
+         <span class="file-label" id="file-label">Файл не выбран</span>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="btn btn-primary" id="process-btn" type="button" disabled>Рассчитать</button>
+      <button title="Очистить загруженные и сохранённые данные" class="btn btn-danger" id="reset-btn" type="button" disabled>Сброс</button>
+      <button class="btn btn-success" id="export-btn" type="button" disabled>Экспорт</button>
+      <button class="btn" id="project-btn" type="button">История и версии</button>
+      <button class="btn btn-success" id="four-btn" type="button" disabled>Выгрузить 4 формы</button>
+      <form action="/auth/logout" method="post" style="display:inline-flex;margin:0">
+        <button class="btn" type="submit">Выйти</button>
+      </form>
+      <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Сборка налогового отчёта</a>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="toolbar-filter">
+        <label for="year-filter">Период:</label>
+        <select id="year-filter" disabled>
+          <option value="all">Все доступные годы</option>
+        </select>
+        
+        <div id="custom-date-range" class="custom-date-range">
+          <input type="date" id="date-from" title="Дата с" />
+          <span>—</span>
+          <input type="date" id="date-to" title="Дата по" disabled />
+        </div>
+      </div>
+      
+      <button class="btn" id="nav-toggle-btn" type="button" title="Список инструментов">
+        ☰ Инструменты
+      </button>
+
+      <button class="btn" id="year-report-btn" type="button" disabled title="Сформировать печатную форму">
+        Отчёт по фин. рез
+      </button>
+
+      <button id="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Тёмная тема" title="Переключить тему"></button>
+      <div class="hint-container">
+        <span class="hint-pill" title="Цена подозрительная">
+          <span class="dot dot-yellow"></span> Ред.
+        </span>
+        <span class="hint-pill" title="Цена отсутствует или ошибка">
+          <span class="dot dot-red"></span> Ошибка
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="meta-bar">
+    <div class="meta-grid">
+      <div class="meta-card">
+        <label for="meta-fio">Клиент</label>
+        <input id="meta-fio" type="text" placeholder="—" readonly title="Двойной клик для редактирования" />
+      </div>
+      <div class="meta-card">
+        <label for="meta-account">Брокерский счет</label>
+        <input id="meta-account" type="text" placeholder="—" readonly />
+      </div>
+      <div class="meta-card">
+        <label for="meta-asof">Дата формирования</label>
+        <input id="meta-asof" type="text" placeholder="—" readonly />
+      </div>
+    </div>
+  </div>
+
+  <div id="warning-bar" class="warning-bar"></div>
+
+  <div class="content">
+    <div class="tabs">
+      <button class="tab-btn tab-btn-active" data-tab="portfolio">Портфель</button>
+      <button class="tab-btn" id="tab-btn-fi" data-tab="fi">Движение инструментов</button>
+      <button class="tab-btn" id="tab-btn-dividends" data-tab="dividends" disabled>Дивиденды</button>
+      <button class="tab-btn" id="tab-btn-repo" data-tab="repo" disabled>РЕПО</button>
+      <button class="tab-btn" id="tab-btn-cb" data-tab="cb" disabled>Остатки ЦБ</button>
+    </div>
+
+    <div id="tab-portfolio" class="tab-content tab-content-active" data-tab="portfolio">
+      <p id="portfolio-status" role="status" title="При наличии отчёта «Остатки ЦБ» позиции берутся из него">Загрузите Excel и нажмите «Рассчитать», чтобы увидеть открытые позиции.</p>
+      <div class="table-wrapper" id="portfolio-table-wrapper" hidden>
+        <table class="data-table">
+          <thead><tr><th>Инструмент</th><th title="Повторяющиеся ISIN подсвечены жёлтым">ISIN</th><th>Количество</th><th title="Предварительная сумма отмечена звёздочкой, если валюта лотов заполнена не полностью">Себестоимость остатка</th><th title="Средняя цена отображается с шестью знаками после запятой">Средняя цена FIFO за 1 ЦБ</th></tr></thead>
+          <tbody id="portfolio-rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="tab-fi" class="tab-content" data-tab="fi" style="flex-direction:column">
+      <div id="position-detail" hidden style="padding:8px">
+        <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
+        <strong id="position-detail-title"></strong>
+      </div>
+      <div class="fi-layout instrument-detail-layout">
+        <div class="nav-overlay" id="nav-overlay"></div>
+
+        <div id="nav-panel" class="nav-panel">
+          <div class="nav-stats" id="nav-stats">
+            <div class="nav-stat" title="Требуют проверки">
+              <span class="dot dot-yellow"></span>
+              <span id="nav-yellow-count">0</span>
+            </div>
+            <div class="nav-stat" title="Критические ошибки">
+              <span class="dot dot-red"></span>
+              <span id="nav-red-count">0</span>
+            </div>
+            <div class="nav-stat" title="Инфо">
+              <span class="nav-info-badge nav-info-badge-static">i</span>
+              <span id="nav-info-count">0</span>
+            </div>
+          </div>
+          <div class="nav-header">
+            <span class="nav-title">Инструменты</span>
+            <span id="nav-count">0</span>
+          </div>
+          <div id="nav-list" class="nav-list"></div>
+        </div>
+
+        <div id="table-container" class="table-viewport movement-table-viewport" data-isin-layout="single-line">
+          <div id="tables-wrapper"></div>
+          <div class="content-placeholder" id="placeholder">
+            <div>Загрузите файл или выберите источник данных</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-dividends" class="tab-content" data-tab="dividends">
+      <div class="simple-table-container">
+        <div class="sub-upload-panel" id="dividends-upload-panel">
+          <div>
+            <strong>Нет данных о дивидендах.</strong><br>
+            <span style="font-size:10px; color:#64748b;">Загрузите файл если требуется.</span>
+          </div>
+          <label class="btn" for="dividends-file-input">Обзор...</label>
+          <input id="dividends-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <span class="file-label" id="dividends-file-label" style="max-width:120px;">...</span>
+          <button class="btn btn-primary" id="dividends-process-btn" type="button" disabled>Добавить</button>
+        </div>
+        <div class="table-wrapper" style="border:none; box-shadow:none;">
+           <table id="dividends-table" class="data-table"></table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-repo" class="tab-content" data-tab="repo">
+      <div class="simple-table-container">
+        <div class="sub-upload-panel" id="repo-upload-panel">
+          <div>
+              <strong>Форма РЕПО не загружена.</strong><br>
+              <span style="font-size:10px; color:#64748b;">Загрузите файл.</span>
+          </div>
+          <label class="btn" for="repo-file-input">Обзор...</label>
+          <input id="repo-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <span class="file-label" id="repo-file-label" style="max-width:120px;">...</span>
+          <button class="btn btn-primary" id="repo-process-btn" type="button" disabled>Добавить</button>
+          <button class="btn" id="repo-empty-btn" type="button">Операций не было</button>
+        </div>
+        <div class="table-wrapper" style="border:none; box-shadow:none;">
+          <table id="repo-table" class="data-table"></table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-cb" class="tab-content" data-tab="cb">
+      <div class="simple-table-container">
+        <div class="sub-upload-panel" id="cb-upload-panel">
+          <div>
+              <strong>Нет данных об остатках.</strong>
+          </div>
+          <label class="btn" for="cb-file-input">Обзор...</label>
+          <input id="cb-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <span class="file-label" id="cb-file-label" style="max-width:120px;">...</span>
+          <button class="btn btn-primary" id="cb-process-btn" type="button" disabled>Добавить</button>
+        </div>
+        <div class="table-wrapper" style="border:none; box-shadow:none;">
+          <table id="cb-table" class="data-table"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="hs-modal">
+  <div class="modal">
+    <div class="modal-title">Запрос данных HS</div>
+    <div style="margin-bottom:16px; font-size:13px; color:#64748b; text-align:center;">
+      Введите номер брокерского счета для получения данных напрямую.
+    </div>
+    <div class="modal-field">
+      <input id="hs-account-input" type="text" placeholder='Пример, "Брокерский счёт: 10281G6***"' />
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="hs-cancel-btn" type="button">Отмена</button>
+      <button class="btn btn-primary" id="hs-process-btn" type="button">Загрузить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+    window.addEventListener('DOMContentLoaded', function () {
+      (function () {
+
+        // ---- DOM ----
+        const uploadBtn     = document.getElementById('upload-btn');
+        const hsBtn         = document.getElementById('hs-btn');
+
+        const fileInput     = document.getElementById('file-input');
+        const fileLabel     = document.getElementById('file-label');
+        const processBtn    = document.getElementById('process-btn');
+        const resetBtn      = document.getElementById('reset-btn');
+        const exportBtn     = document.getElementById('export-btn');
+        const placeholder   = document.getElementById('placeholder');
+        const tableContainer = document.getElementById('table-container');
+        const tablesWrapper  = document.getElementById('tables-wrapper');
+        const navList        = document.getElementById('nav-list');
+        const navCount       = document.getElementById('nav-count');
+        const navPanel       = document.getElementById('nav-panel');
+const navToggleBtn   = document.getElementById('nav-toggle-btn');
+const navOverlay     = document.getElementById('nav-overlay');
+
+const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+
+function openNav(){
+  if (!navPanel || !navOverlay) return;
+  navPanel.classList.add('open');
+  navOverlay.classList.add('open');
+}
+function closeNav(){
+  if (!navPanel || !navOverlay) return;
+  navPanel.classList.remove('open');
+  navOverlay.classList.remove('open');
+}
+
+if (navToggleBtn) navToggleBtn.addEventListener('click', () => {
+  if (!navPanel) return;
+  navPanel.classList.contains('open') ? closeNav() : openNav();
+});
+if (navOverlay) navOverlay.addEventListener('click', closeNav);
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeNav();
+});
+
+        
+        // Фильтры
+        const yearFilter     = document.getElementById('year-filter');
+        const customDateRangeDiv = document.getElementById('custom-date-range');
+        const dateFromInput  = document.getElementById('date-from');
+        const dateToInput    = document.getElementById('date-to');
+
+        const warningBar     = document.getElementById('warning-bar');
+
+        const metaFio     = document.getElementById('meta-fio');
+        const metaAccount = document.getElementById('meta-account');
+        const metaAsOf    = document.getElementById('meta-asof');
+
+        // NEW: Логика редактирования поля Клиент (ФИО)
+        if (metaFio) {
+            metaFio.addEventListener('dblclick', function() {
+                this.removeAttribute('readonly');
+                this.focus();
+                this.select();
+            });
+            metaFio.addEventListener('blur', function() {
+                this.setAttribute('readonly', true);
+                saveLoadedReport();
+            });
+            metaFio.addEventListener('keydown', function(e) {
+                if(e.key === 'Enter') {
+                    this.setAttribute('readonly', true);
+                    this.blur();
+                }
+            });
+        }
+
+        const navYellowCountEl = document.getElementById('nav-yellow-count');
+        const navRedCountEl    = document.getElementById('nav-red-count');
+        const navInfoCountEl   = document.getElementById('nav-info-count');
+
+        const yearReportBtn  = document.getElementById('year-report-btn');
+
+        const dividendsTable = document.getElementById('dividends-table');
+        const repoTable      = document.getElementById('repo-table');
+        const cbTable        = document.getElementById('cb-table');
+
+        const dividendsUploadPanel = document.getElementById('dividends-upload-panel');
+        const repoUploadPanel      = document.getElementById('repo-upload-panel');
+        const cbUploadPanel        = document.getElementById('cb-upload-panel');
+
+        const dividendsFileInput  = document.getElementById('dividends-file-input');
+        const dividendsFileLabel  = document.getElementById('dividends-file-label');
+        const dividendsProcessBtn = document.getElementById('dividends-process-btn');
+
+        const repoFileInput  = document.getElementById('repo-file-input');
+        const repoFileLabel  = document.getElementById('repo-file-label');
+        const repoProcessBtn = document.getElementById('repo-process-btn');
+
+        const cbFileInput  = document.getElementById('cb-file-input');
+        const cbFileLabel  = document.getElementById('cb-file-label');
+        const cbProcessBtn = document.getElementById('cb-process-btn');
+
+        const tabButtons  = document.querySelectorAll('.tab-btn');
+        const tabContents = document.querySelectorAll('.tab-content');
+        const tabBtnDividends = document.getElementById('tab-btn-dividends');
+        const tabBtnRepo      = document.getElementById('tab-btn-repo');
+        const tabBtnCb        = document.getElementById('tab-btn-cb');
+
+        // HS modal
+        const hsModal        = document.getElementById('hs-modal');
+        const hsAccountInput = document.getElementById('hs-account-input');
+        const hsCancelBtn    = document.getElementById('hs-cancel-btn');
+        const hsProcessBtn   = document.getElementById('hs-process-btn');
+
+        if (!fileInput || !fileLabel || !processBtn || !resetBtn || !exportBtn) {
+          console.error('Не найдены основные элементы интерфейса.');
+          return;
+        }
+
+        // ---- State ----
+        let sourceMode = null; // null | 'excel' | 'hs'
+        let selectedFile       = null;  // Excel
+        let fullData           = null;
+        let lastData           = null;
+        let currentEditingCell = null;
+        let editedCells        = new Map(); // Key: "r-c", Value: "red" | "yellow"
+
+        let dividendsData      = null;
+        let repoData           = null;
+        let cbData             = null;
+        let cbAsOfDate         = '';
+
+        let dividendsDataFull  = null;
+        let repoDataFull       = null;
+
+        let dividendsSelectedFile = null;
+        let repoSelectedFile      = null;
+        let cbSelectedFile        = null;
+
+        let colPriceIndex        = null;
+        let colCoeffIndex        = null;
+        let colIsinIndex         = null;
+        let colQtyIndex          = null;
+        let colCostIndex         = null;
+        let colSaleAmountIndex   = null;
+        let colProfitIndex       = null;
+        let colBalanceQtyIndex   = null;
+        let colBalanceCostIndex  = null;
+        let colAvgCostIndex      = null;
+        let colDateIndex         = null;
+        let colMarketIndex       = null;
+        
+        // !!! НОВЫЙ ИНДЕКС !!!
+        let colProfitKztIndex    = null; 
+
+        // !!! ИНДЕКСЫ ДЛЯ ПЕРЕВОДОВ !!!
+        let colTransferFromIndex = null;
+        let colTransferToIndex   = null;
+
+        let colNameIndex         = null;
+        let colTypeIndex         = null;
+        let colCurrencyIndex     = null;
+        let colDirectionIndex    = null;
+        let colCountryIndex      = null;
+
+        let missingArrivalKeys   = new Set();
+        let hasMissingTicker     = false;
+
+        let navYellowCount = 0;
+        let navRedCount    = 0;
+        let navInfoCount   = 0;
+        
+        let scrollObserver = null; // Наблюдатель за скроллом
+
+        function updateNavStats() {
+          if (navYellowCountEl) navYellowCountEl.textContent = navYellowCount;
+          if (navRedCountEl)    navRedCountEl.textContent    = navRedCount;
+          if (navInfoCountEl)   navInfoCountEl.textContent   = navInfoCount;
+        }
+
+        // ---- Source mode lock (Excel vs HS) ----
+        function setSourceMode(mode) {
+          sourceMode = mode; // фиксируем выбор до reset
+
+          const isExcel = mode === 'excel';
+          const isHs = mode === 'hs';
+
+          // Устанавливаем визуальный стиль "выбрано"
+          if (uploadBtn) uploadBtn.classList.toggle('btn-selected', isExcel);
+          if (hsBtn)     hsBtn.classList.toggle('btn-selected', isHs);
+          
+          updateButtonsState();
+        }
+
+        const storageScope = window.finRezStorageKey;
+        const reportStorageKey = `fin-rez:${storageScope}:loaded-report:v1`;
+        let movementJob = 0;
+        let movementBusy = false;
+        let movementFailed = false;
+        let portfolioJob = 0;
+        let reportGeneration = 0;
+        let reportChanges = [];
+        let reportSources = {};
+
+        function snapshotReport() {
+          return {
+              colPriceIndex,
+              colCoeffIndex,
+              colIsinIndex,
+              colQtyIndex,
+              colCostIndex,
+              colSaleAmountIndex,
+              colProfitIndex,
+              colBalanceQtyIndex,
+              colBalanceCostIndex,
+              colAvgCostIndex,
+              colDateIndex,
+              colMarketIndex,
+              colProfitKztIndex,
+              colTransferFromIndex,
+              colTransferToIndex,
+              colNameIndex,
+              colTypeIndex,
+              colCurrencyIndex,
+              colDirectionIndex,
+              colCountryIndex,
+              fullData,
+              dividendsDataFull,
+              repoDataFull,
+              cbData,
+              cbAsOfDate,
+              filename: fileLabel.textContent,
+              meta: { fio: metaFio.value, account: metaAccount.value, asOf: metaAsOf.value },
+              editedCells: [...editedCells], reportChanges, reportSources
+          };
+        }
+
+        function saveLoadedReport() {
+          if (!fullData) return false;
+          try {
+            localStorage.setItem(reportStorageKey, JSON.stringify(snapshotReport()));
+            return true;
+          } catch (error) {
+            console.error(error);
+            showWarning('Браузер не смог сохранить данные для восстановления после обновления страницы.');
+            return false;
+          }
+        }
+
+        async function restoreLoadedReport() {
+          try {
+            const saved = JSON.parse(localStorage.getItem(reportStorageKey));
+            if (storageScope && saved) await loadReportSnapshot(saved);
+          } catch (error) {
+            console.error(error);
+            showWarning('Не удалось восстановить сохранённый отчёт.');
+          }
+        }
+
+        async function loadReportSnapshot(saved) {
+            if (!validReportSnapshot(saved)) throw new Error('Некорректная копия отчёта.');
+            reportGeneration++;
+            selectedPosition = null;
+            positionDetail.hidden = true;
+            selectedFile = null;
+            currentEditingCell = null;
+            fileInput.value = '';
+            reportChanges = saved.reportChanges || [];
+            reportSources = saved.reportSources || {};
+            ({
+              colPriceIndex,
+              colCoeffIndex,
+              colIsinIndex,
+              colQtyIndex,
+              colCostIndex,
+              colSaleAmountIndex,
+              colProfitIndex,
+              colBalanceQtyIndex,
+              colBalanceCostIndex,
+              colAvgCostIndex,
+              colDateIndex,
+              colMarketIndex,
+              colProfitKztIndex,
+              colTransferFromIndex,
+              colTransferToIndex,
+              colNameIndex,
+              colTypeIndex,
+              colCurrencyIndex,
+              colDirectionIndex,
+              colCountryIndex,
+              fullData,
+              dividendsDataFull,
+              repoDataFull,
+              cbData,
+              cbAsOfDate
+            } = saved);
+            editedCells = new Map(saved.editedCells);
+            fileLabel.textContent = saved.filename;
+            setMeta(saved.meta);
+            setSourceMode('excel');
+            computeMissingArrivalInfo(fullData, colIsinIndex, colQtyIndex, colNameIndex);
+            buildYearFilterOptions(fullData, colDateIndex);
+            await applyYearFilter();
+            renderSupplementaryReports();
+            switchTab('portfolio');
+            updateButtonsState();
+        }
+
+        function renderSupplementaryReports() {
+          const hasDividends = dividendsDataFull && dividendsDataFull.length > 1;
+          const hasRepo      = !!repoDataFull?.length;
+          const hasCb        = cbData && cbData.length > 1;
+
+          if (!hasDividends && dividendsTable) dividendsTable.innerHTML = '';
+          if (!hasRepo && repoTable)           repoTable.innerHTML      = '';
+          if (!hasCb && cbTable)               cbTable.innerHTML        = '';
+
+          let allowDivUpload  = false;
+          let allowRepoUpload = false;
+          let allowCbUpload   = false;
+
+          if (dividendsUploadPanel) {
+            if (hasDividends) dividendsUploadPanel.style.display = 'none';
+            else { dividendsUploadPanel.style.display = 'inline-flex'; allowDivUpload = true; }
+          }
+
+          if (repoUploadPanel) {
+            if (hasRepo) repoUploadPanel.style.display = 'none';
+            else { repoUploadPanel.style.display = 'inline-flex'; allowRepoUpload = true; }
+          }
+
+          if (cbUploadPanel) {
+            if (hasCb) cbUploadPanel.style.display = 'none';
+            else { cbUploadPanel.style.display = 'inline-flex'; allowCbUpload = true; }
+          }
+
+          tabBtnDividends.disabled = !hasDividends && !allowDivUpload;
+          tabBtnRepo.disabled      = !hasRepo      && !allowRepoUpload;
+          tabBtnCb.disabled        = !hasCb        && !allowCbUpload;
+
+          applyYearFilterToDividendsAndRepo();
+          renderSimpleTable(cbTable, cbData, { asOfDate: cbAsOfDate });
+        }
+
+        function resetMeta() {
+          if (metaFio) metaFio.value = '';
+          if (metaAccount) metaAccount.value = '';
+          if (metaAsOf) metaAsOf.value = '';
+        }
+
+        function setMeta(info) {
+          if (!info) { resetMeta(); return; }
+          if (metaFio) metaFio.value = info.fio || '';
+          if (metaAccount) metaAccount.value = info.account || '';
+          if (metaAsOf) metaAsOf.value = info.asOf || '';
+        }
+
+        // ---- Tabs ----
+        const portfolioRows = document.getElementById('portfolio-rows');
+        const portfolioStatus = document.getElementById('portfolio-status');
+        const portfolioTable = document.getElementById('portfolio-table-wrapper');
+        const positionDetail = document.getElementById('position-detail');
+        let selectedPosition = null;
+
+        function portfolioKey(row) {
+          const isin = String(row[colIsinIndex] ?? '').trim();
+          const ticker = extractTickerFromName(row[colNameIndex]);
+          return JSON.stringify([isin, ticker || '']);
+        }
+
+        async function requestFifo(payload) {
+          if (!storageScope) throw new Error('Откройте Fin_rez на сайте и войдите заново.');
+          const response = await fetch('/api/fifo', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload), cache: 'no-store'
+          });
+          if (response.status === 401) throw new Error('Сеанс истёк. Откройте Fin_rez и войдите заново.');
+          if (!response.ok) throw new Error('Сервис расчёта FIFO не обработал данные. Повторите расчёт.');
+          return response.json();
+        }
+
+        function finiteCell(row, index) {
+          const value = index >= 0 ? parseNumber(row[index]) : NaN;
+          return Number.isFinite(value) ? value : null;
+        }
+
+        function fifoFields(row) {
+          return [finiteCell(row, colQtyIndex), finiteCell(row, colPriceIndex), finiteCell(row, colCoeffIndex)];
+        }
+
+        async function calculatePortfolioValues(positions) {
+          const values = [];
+          let batch = [];
+          let operationCount = 0;
+          for (const position of positions) {
+            if (batch.length && (batch.length === 100 || operationCount + position.rows.length > 400)) {
+              values.push(...await requestFifo({ mode: 'positions', positions: batch }));
+              batch = [];
+              operationCount = 0;
+            }
+            const rows = position.reason ? [] : position.rows.map(row => [
+              ...fifoFields(row), String(row[colCurrencyIndex] ?? '').trim().toUpperCase()
+            ]);
+            batch.push([position.qty, rows]);
+            operationCount += rows.length;
+          }
+          if (batch.length) values.push(...await requestFifo({ mode: 'positions', positions: batch }));
+          return values;
+        }
+
+        async function movementResults(entries) {
+          const results = [];
+          let carry = null;
+          for (let start = 0; start < entries.length; start += 400) {
+            const batch = entries.slice(start, start + 400).map(([row, startsGroup]) => [startsGroup, ...fifoFields(row)]);
+            const response = await requestFifo({ mode: 'movements', rows: batch, carry: batch[0][0] ? null : carry });
+            if (!Array.isArray(response.result) || response.result.length !== batch.length) throw new Error('Получен неполный расчёт FIFO.');
+            results.push(...response.result);
+            carry = response.carry;
+          }
+          return results;
+        }
+
+        function storeMovementResults(entries, results) {
+          const columns = [colCostIndex, colSaleAmountIndex, colProfitIndex, colBalanceQtyIndex, colBalanceCostIndex, colAvgCostIndex];
+          entries.forEach(([row], index) => {
+            for (let column = 0; column < columns.length; column++) {
+              const value = results[index][column];
+              if (value !== null) row[columns[column]] = value;
+            }
+          });
+        }
+
+        function getPortfolioFromBalances(movements) {
+          if (!cbData?.length) return null;
+          const headers = cbData[0].map(value => String(value ?? '').trim().toUpperCase());
+          const isinIndex = headers.findIndex(title => /^ISIN\b/.test(title));
+          const qtyIndex = headers.findIndex(title => /^(КОЛИЧЕСТВО|КОЛ[. -]?ВО|КОЛ-ВО|ОСТАТОК)(?:[\s,.(]|$)/.test(title));
+          const nameIndex = headers.findIndex(title => /^НАИМЕНОВАНИЕ/.test(title));
+          if (isinIndex < 0 || qtyIndex < 0) return null;
+
+          const balances = cbData.slice(1).flatMap(row => {
+            const isin = String(row[isinIndex] ?? '').trim().toUpperCase();
+            const qty = parseNumber(row[qtyIndex]);
+            if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin) || !Number.isFinite(qty) || Math.abs(qty) < 1e-9) return [];
+            const name = String(row[nameIndex] ?? '').trim();
+            const ticker = name.includes(',') ? extractTickerFromName(name) : '';
+            return [{ isin, qty, name, ticker }];
+          });
+          if (!balances.length && cbData.slice(1).some(row => /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/i.test(String(row[isinIndex] ?? '').trim()) && !Number.isFinite(parseNumber(row[qtyIndex])))) return null;
+
+          const movementsByIsin = new Map();
+          for (const [key, movement] of movements) {
+            const isin = movement.isin.toUpperCase();
+            if (!movementsByIsin.has(isin)) movementsByIsin.set(isin, []);
+            movementsByIsin.get(isin).push({ ...movement, ticker: JSON.parse(key)[1].toUpperCase() });
+          }
+
+          const balanceCounts = new Map();
+          const tickerCounts = new Map();
+          for (const { isin, ticker } of balances) {
+            balanceCounts.set(isin, (balanceCounts.get(isin) ?? 0) + 1);
+            const key = JSON.stringify([isin, ticker.toUpperCase()]);
+            tickerCounts.set(key, (tickerCounts.get(key) ?? 0) + 1);
+          }
+          const rowOrder = new Map(fullData.map((row, index) => [row, index]));
+
+          return balances.map(balance => {
+            const { isin, ticker, qty } = balance;
+            const candidates = movementsByIsin.get(isin) ?? [];
+            const singlePosition = balanceCounts.get(isin) === 1;
+            const canMatchTicker = ticker && tickerCounts.get(JSON.stringify([isin, ticker.toUpperCase()])) === 1;
+            const matched = singlePosition ? candidates
+              : canMatchTicker ? candidates.filter(movement => movement.ticker === ticker.toUpperCase()) : [];
+            const rows = matched.flatMap(movement => movement.rows).sort((a, b) => rowOrder.get(a) - rowOrder.get(b));
+            if (rows.every(row => Number.isFinite(parseExcelDateStr(row[colDateIndex])?.getTime()))) {
+              rows.sort((a, b) => parseExcelDateStr(a[colDateIndex]) - parseExcelDateStr(b[colDateIndex]));
+            }
+            const movementQty = matched.reduce((total, movement) => total + movement.qty, 0);
+            const tickers = candidates.filter(movement => Math.abs(movement.qty) >= 1e-9 && movement.ticker);
+            const name = ticker || (tickers.length === 1 ? tickers[0].name : balance.name.replace(/^,\s*/, '') || isin);
+            const reason = !rows.length ? 'Требуется сверка: движения не сопоставлены'
+              : Math.abs(movementQty - qty) >= 1e-9 ? 'Требуется сверка: количество по движениям отличается' : '';
+            return { isin, qty, name, rows, reason, merged: singlePosition && matched.length > 1 };
+          });
+        }
+
+        async function renderPortfolio() {
+          const job = ++portfolioJob;
+          const generation = reportGeneration;
+          portfolioRows.replaceChildren();
+          portfolioTable.hidden = true;
+          if (!fullData) {
+            portfolioStatus.textContent = 'Загрузите Excel и нажмите «Рассчитать», чтобы увидеть открытые позиции.';
+            return;
+          }
+          if (colQtyIndex < 0) {
+            portfolioStatus.textContent = 'В Excel отсутствует колонка «Количество ЦБ».';
+            return;
+          }
+
+          const positions = new Map();
+          fullData.slice(1).forEach(row => {
+            const qty = parseNumber(row[colQtyIndex]);
+            if (!Number.isFinite(qty)) return;
+            const key = portfolioKey(row);
+            const [isin, ticker] = JSON.parse(key);
+            if (!positions.has(key)) {
+              positions.set(key, { isin, name: ticker || String(row[colNameIndex] || isin), qty: 0, rows: [] });
+            }
+            const position = positions.get(key);
+            position.qty += qty;
+            position.rows.push(row);
+          });
+
+          const reportedPositions = getPortfolioFromBalances(positions);
+          const visiblePositions = reportedPositions ?? [...positions.values()].filter(position => Math.abs(position.qty) >= 1e-9);
+          const isinCounts = new Map();
+          for (const position of visiblePositions) {
+            const isin = position.isin.toUpperCase();
+            if (isin) isinCounts.set(isin, (isinCounts.get(isin) ?? 0) + 1);
+          }
+
+          const count = visiblePositions.length;
+          let values;
+          try {
+            values = count ? await calculatePortfolioValues(visiblePositions) : [];
+          } catch (error) {
+            if (job === portfolioJob && generation === reportGeneration) portfolioStatus.textContent = error.message;
+            return;
+          }
+          if (job !== portfolioJob || generation !== reportGeneration) return;
+          for (const [index, position] of visiblePositions.entries()) {
+            const tr = portfolioRows.insertRow();
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn';
+            button.textContent = position.name;
+            button.disabled = position.rows.length === 0;
+            button.title = button.disabled ? 'Движения не сопоставлены' : 'Посмотреть историю движений';
+            button.addEventListener('click', () => {
+              selectedPosition = position;
+              document.getElementById('position-detail-title').textContent = position.name + ' · ' + position.isin + ' · Все движения из файла';
+              positionDetail.hidden = false;
+              applyYearFilter();
+              switchTab('fi');
+            });
+            tr.insertCell().appendChild(button);
+            const isinCell = tr.insertCell();
+            isinCell.textContent = position.isin;
+            const isinCount = isinCounts.get(position.isin.toUpperCase());
+            if (isinCount > 1) {
+              isinCell.classList.add('duplicate-isin');
+              isinCell.title = 'Этот ISIN повторяется в портфеле: ' + isinCount + ' поз.';
+            }
+            tr.insertCell().textContent = new Intl.NumberFormat('ru-KZ', { maximumFractionDigits: 12 }).format(position.qty);
+            const valuation = position.reason ? { reason: position.reason } : values[index];
+            const costCell = tr.insertCell();
+            const averageCell = tr.insertCell();
+            if (valuation.reason) {
+              costCell.textContent = valuation.reason;
+              averageCell.textContent = '—';
+              continue;
+            }
+            const currency = valuation.hasMissingCurrency ? ' *' : ' ' + valuation.currency;
+            costCell.textContent = formatNumberComma(valuation.cost) + currency;
+            averageCell.textContent = new Intl.NumberFormat('ru-KZ', { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(valuation.average) + currency;
+            if (valuation.hasMissingCurrency) {
+              const note = document.createElement('small');
+              note.style.display = 'block';
+              note.textContent = '* Предварительно. Укажите валюту лотов в деталях позиции.';
+              costCell.appendChild(note);
+            }
+          }
+          portfolioTable.hidden = count === 0;
+          const source = reportedPositions ? 'По отчёту «Остатки ЦБ»' : 'Предварительно по движениям';
+          portfolioStatus.textContent = source + ' · Открытых позиций: ' + count;
+        }
+
+        function clearPositionDetail() {
+          if (selectedPosition === null) return;
+          selectedPosition = null;
+          positionDetail.hidden = true;
+          applyYearFilter();
+        }
+
+        document.getElementById('back-to-portfolio').addEventListener('click', () => {
+          clearPositionDetail();
+          switchTab('portfolio');
+        });
+
+        function switchTab(name) {
+          if (name === 'portfolio') renderPortfolio();
+          tabButtons.forEach(btn => {
+            const isActive = btn.dataset.tab === name;
+            btn.classList.toggle('tab-btn-active', isActive);
+          });
+          tabContents.forEach(cont => {
+            const isActive = cont.dataset.tab === name;
+            cont.classList.toggle('tab-content-active', isActive);
+          });
+        }
+        tabButtons.forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (btn.disabled) return;
+            clearPositionDetail();
+            switchTab(btn.dataset.tab);
+          });
+        });
+
+        // ---- Warnings ----
+        function hideWarning() {
+          if (!warningBar) return;
+          warningBar.style.display = 'none';
+          warningBar.textContent = '';
+        }
+        function showWarning(text) {
+          if (!warningBar) return;
+          warningBar.textContent = text;
+          warningBar.style.display = 'block';
+        }
+
+        function updateYearReportButtonState() {
+          if (!yearReportBtn) return;
+          const hasData = !!lastData && lastData.length > 1;
+          if (!hasData || !yearFilter || movementBusy || movementFailed) {
+            yearReportBtn.disabled = true;
+            return;
+          }
+          const val = yearFilter.value || 'all';
+          yearReportBtn.disabled = (val === 'portfolio' || selectedPosition !== null);
+        }
+
+        function updateButtonsState() {
+          const hasFile = !!selectedFile;
+          const hasData = !!lastData && lastData.length > 1;
+
+          if (hasData) {
+            if (uploadBtn) uploadBtn.disabled = true;
+            if (hsBtn) hsBtn.disabled = true;
+            if (processBtn) processBtn.disabled = true;
+          } else {
+            const isExcel = sourceMode === 'excel';
+            const isHs = sourceMode === 'hs';
+
+            if (uploadBtn) uploadBtn.disabled = isHs;   
+            if (hsBtn) hsBtn.disabled = isExcel;        
+
+            if (processBtn) processBtn.disabled = !hasFile;
+          }
+
+          resetBtn.disabled    = !hasFile && !fullData; 
+          document.getElementById('four-btn').disabled = !fullData || movementBusy || movementFailed;
+          exportBtn.disabled   = !hasData || movementBusy || movementFailed;                   
+          updateYearReportButtonState();
+        }
+
+        function updateSubUploadButtonsState() {
+          if (dividendsProcessBtn) dividendsProcessBtn.disabled = !dividendsSelectedFile;
+          if (repoProcessBtn)      repoProcessBtn.disabled      = !repoSelectedFile;
+          if (cbProcessBtn)        cbProcessBtn.disabled        = !cbSelectedFile;
+        }
+
+        // ---- File picker by button ----
+        if (uploadBtn) {
+          uploadBtn.addEventListener('click', () => {
+            if (uploadBtn.disabled) return;
+            fileInput.click();
+          });
+        }
+
+        fileInput.addEventListener('change', () => {
+          const file = fileInput.files[0];
+          if (file) {
+            selectedFile = file;
+            fileLabel.textContent = file.name;
+
+            if (!sourceMode) setSourceMode('excel'); 
+          } else {
+            selectedFile = null;
+            fileLabel.textContent = 'Файл не выбран';
+          }
+          updateButtonsState();
+        });
+
+        if (dividendsFileInput) {
+          dividendsFileInput.addEventListener('change', () => {
+            const f = dividendsFileInput.files[0];
+            dividendsSelectedFile = f || null;
+            dividendsFileLabel.textContent = f ? f.name : '...';
+            updateSubUploadButtonsState();
+          });
+        }
+        if (repoFileInput) {
+          repoFileInput.addEventListener('change', () => {
+            const f = repoFileInput.files[0];
+            repoSelectedFile = f || null;
+            repoFileLabel.textContent = f ? f.name : '...';
+            updateSubUploadButtonsState();
+          });
+        }
+        if (cbFileInput) {
+          cbFileInput.addEventListener('change', () => {
+            const f = cbFileInput.files[0];
+            cbSelectedFile = f || null;
+            cbFileLabel.textContent = f ? f.name : '...';
+            updateSubUploadButtonsState();
+          });
+        }
+
+        const handleSubProcess = (file, type) => {
+            const generation = reportGeneration;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                if (generation !== reportGeneration) return;
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const sheet = workbook.Sheets[firstSheetName];
+
+                    if (type === 'dividends') {
+                        dividendsDataFull = normalizeDividendsTable(extractSimpleTableFromSheet(sheet));
+                        applyYearFilterToDividendsAndRepo(yearFilter.value || 'all');
+                        if (dividendsDataFull && dividendsDataFull.length > 1) {
+                            dividendsUploadPanel.style.display = 'none';
+                        }
+                    } else if (type === 'repo') {
+                        let table = extractSimpleTableFromSheet(sheet);
+                        if (!table && sheet && XLSX.utils.sheet_to_json(sheet, { header: 1 }).every(row =>
+                            row.every(cell => !String(cell ?? '').trim()))) {
+                            if (!confirm('Файл пуст. Добавить форму РЕПО с нулём операций?')) return;
+                            table = emptyRepoTable();
+                        }
+                        if (!table) {
+                            alert('В файле не найдена таблица РЕПО. Если за период операций не было, выберите «Операций не было».');
+                            return;
+                        }
+                        repoDataFull = normalizeRepoTable(table);
+                        renderSupplementaryReports();
+                    } else if (type === 'cb') {
+                        cbData = extractSimpleTableFromSheet(sheet);
+                        cbAsOfDate = extractCbAsOfDateFromSheet(sheet);
+                        renderSimpleTable(cbTable, cbData, { asOfDate: cbAsOfDate });
+                        if (cbData && cbData.length > 1) {
+                            cbUploadPanel.style.display = 'none';
+                        }
+                    }
+                    reportSources[type] = extractHeaderInfoFromFiSheet(sheet);
+                    saveLoadedReport();
+                    updateButtonsState();
+                } catch (err) {
+                     console.error(err);
+                     alert('Ошибка при чтении файла');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        if (dividendsProcessBtn) {
+            dividendsProcessBtn.addEventListener('click', () => {
+                if (dividendsSelectedFile) handleSubProcess(dividendsSelectedFile, 'dividends');
+            });
+        }
+        function emptyRepoTable() {
+            return [['№', 'Дата транзакции']];
+        }
+
+        document.getElementById('repo-empty-btn').addEventListener('click', () => {
+            if (!fullData || !confirm('Подтвердите, что по этому счёту за период отчёта операций РЕПО не было.')) return;
+            repoDataFull = emptyRepoTable();
+            delete reportSources.repo;
+            renderSupplementaryReports();
+            saveLoadedReport();
+            updateButtonsState();
+        });
+
+        if (repoProcessBtn) {
+            repoProcessBtn.addEventListener('click', () => {
+                if (repoSelectedFile) handleSubProcess(repoSelectedFile, 'repo');
+            });
+        }
+        if (cbProcessBtn) {
+            cbProcessBtn.addEventListener('click', () => {
+                if (cbSelectedFile) handleSubProcess(cbSelectedFile, 'cb');
+            });
+        }
+
+        // ---- Excel date/number helpers ----
+        function formatExcelDate(value) {
+          if (value instanceof Date) {
+            const d  = value;
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yy = d.getFullYear();
+            return dd + '.' + mm + '.' + yy;
+          }
+          const str = String(value ?? '').trim();
+          if (!str) return '';
+          const num = Number(str);
+          if (!Number.isNaN(num) && num > 20000 && num < 60000 && Math.round(num) === num) {
+            const excelEpoch = Date.UTC(1899, 11, 30);
+            const millis     = excelEpoch + num * 86400000;
+            const d          = new Date(millis);
+            const dd         = String(d.getUTCDate()).padStart(2, '0');
+            const mm         = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const yy         = d.getUTCFullYear();
+            return dd + '.' + mm + '.' + yy;
+          }
+          return str;
+        }
+
+        function parseNumber(value) {
+          const str = String(value ?? '').trim();
+          if (!str) return NaN;
+          const cleaned = str.replace(/\s/g, '').replace(',', '.');
+          const num = Number(cleaned);
+          return Number.isNaN(num) ? NaN : num;
+        }
+
+        function formatNumberComma(value, digits = 2) {
+          const num = typeof value === 'number' ? value : parseNumber(value);
+          if (num == null || Number.isNaN(num)) return '';
+          return num.toFixed(digits).replace('.', ',');
+        }
+
+        function extractTickerFromName(name) {
+          if (name == null) return '';
+          const str = String(name).trim();
+          if (!str) return '';
+          const parts = str.split(',');
+          return parts[0].trim();
+        }
+
+        function convertDecimalDotsToCommasForColumns(data, columns) {
+          if (!data || data.length <= 1) return;
+          const rows = data.slice(1);
+          rows.forEach(row => {
+            columns.forEach(colIndex => {
+              if (colIndex == null || colIndex < 0) return;
+              const val = row[colIndex];
+              if (val == null || val === '') return;
+              const str = String(val);
+              if (str.indexOf('.') !== -1) {
+                row[colIndex] = str.replace('.', ',');
+              }
+            });
+          });
+        }
+
+        // ---- Extract FIO / Account / AsOf from sheet top ----
+        function normalizeKey(s){
+          return String(s ?? '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toUpperCase();
+        }
+
+        function findValueRight(rows, r, c){
+          const row = rows[r] || [];
+          for (let j = c + 1; j < row.length; j++){
+            const v = String(row[j] ?? '').trim();
+            if (v) return row[j];
+          }
+          // fallback: next row first non-empty
+          if (r + 1 < rows.length){
+            const nr = rows[r + 1] || [];
+            for (let j = 0; j < nr.length; j++){
+              const v = String(nr[j] ?? '').trim();
+              if (v) return nr[j];
+            }
+          }
+          return '';
+        }
+
+        function extractHeaderInfoFromFiSheet(sheet){
+          if (!sheet) return { fio:'', account:'', asOf:'' };
+
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          if (!rows || !rows.length) return { fio:'', account:'', asOf:'' };
+
+          const maxR = Math.min(rows.length, 40);
+          const maxC = 30;
+
+          let fio = '';
+          let account = '';
+          let asOf = '';
+
+          for (let r = 0; r < maxR; r++){
+            const row = rows[r] || [];
+            const cMax = Math.min(row.length, maxC);
+            for (let c = 0; c < cMax; c++){
+              const cell = row[c];
+              const key = normalizeKey(cell);
+
+              if (!fio && key.includes('ФАМИЛИЯ') && key.includes('ИМЯ')) {
+                const v = findValueRight(rows, r, c);
+                let val = String(v ?? '').trim();
+                if (val.toUpperCase().includes('НОМЕР ЛИЦЕВОГО') || val.toUpperCase().includes('СЧЕТА')) {
+                  val = '';
+                }
+                fio = val;
+              }
+
+              if (!account && (key === 'НОМЕР ЛИЦЕВОГО СЧЕТА' || key.includes('НОМЕР ЛИЦЕВОГО СЧЕТА'))) {
+                const v = findValueRight(rows, r, c);
+                account = String(v ?? '').trim();
+              }
+
+              if (!asOf && (key === 'ПО СОСТОЯНИЮ НА' || key.startsWith('ПО СОСТОЯНИЮ НА'))) {
+                const v = findValueRight(rows, r, c);
+                asOf = formatExcelDate(v);
+              }
+
+              if (fio && account && asOf) break;
+            }
+            if (fio && account && asOf) break;
+          }
+
+          return { fio, account, asOf };
+        }
+
+        // ---- Missing arrival check ----
+        function computeMissingArrivalInfo(data, isinColIndex, qtyColIndex, nameColIndex) {
+          missingArrivalKeys = new Set();
+          hasMissingTicker   = false;
+          if (!data || data.length <= 1) return;
+          if (isinColIndex == null || isinColIndex < 0 ||
+              qtyColIndex  == null || qtyColIndex  < 0) return;
+
+          const rows = data.slice(1);
+          const useTicker = nameColIndex != null && nameColIndex >= 0;
+          const groups = new Map();
+
+          rows.forEach(row => {
+            const isin =
+              row[isinColIndex] !== undefined ? String(row[isinColIndex]).trim() : '';
+            if (!isin) return;
+
+            let ticker = '';
+            if (useTicker) {
+              const rawName = row[nameColIndex];
+              ticker = extractTickerFromName(rawName);
+              if (!ticker) hasMissingTicker = true;
+            }
+
+            const key = useTicker && ticker ? (isin + '||' + ticker) : isin;
+
+            let info = groups.get(key);
+            if (!info) {
+              info = { totalIn: 0, totalOut: 0 };
+              groups.set(key, info);
+            }
+
+            const qty = parseNumber(row[qtyColIndex]);
+            if (Number.isNaN(qty) || qty === 0) return;
+
+            if (qty > 0) info.totalIn += qty;
+            else          info.totalOut += Math.abs(qty);
+          });
+
+          for (const [key, info] of groups.entries()) {
+            if (info.totalOut > 0 && (info.totalIn <= 0 || info.totalIn < info.totalOut)) {
+              missingArrivalKeys.add(key);
+            }
+          }
+
+          if (hasMissingTicker) {
+            showWarning('По части строк не удалось определить тикер из столбца "Наименование (тип)". Ожидается формат: "TICKER, ...". Проверьте исходный отчёт.');
+          } else {
+            hideWarning();
+          }
+        }
+
+        function parseExcelDateStr(str) {
+            if (!str) return null;
+            const parts = String(str).trim().split('.');
+            if (parts.length !== 3) return null;
+            return new Date(parts[2], parts[1] - 1, parts[0]);
+        }
+
+        function extractYearFromDateStr(value) {
+          if (value == null) return null;
+          const str = String(value).trim();
+          if (!str) return null;
+          const parts     = str.split('.');
+          const yearStr = parts[parts.length - 1];
+          const y         = parseInt(yearStr, 10);
+          return Number.isNaN(y) ? null : y;
+        }
+
+        function buildYearFilterOptions(data, dateColIndex) {
+          if (!yearFilter) return;
+          yearFilter.innerHTML = '';
+
+          const optAll = document.createElement('option');
+          optAll.value = 'all';
+          optAll.textContent = 'Все доступные годы';
+          yearFilter.appendChild(optAll);
+
+          if (!data || data.length <= 1 || dateColIndex == null || dateColIndex < 0) {
+            yearFilter.disabled = true;
+            return;
+          }
+
+          const yearsSet = new Set();
+          const rows = data.slice(1);
+          rows.forEach(row => {
+            const y = extractYearFromDateStr(row[dateColIndex]);
+            if (y != null) yearsSet.add(y);
+          });
+
+          const years = Array.from(yearsSet).sort();
+          years.forEach(y => {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = String(y);
+            yearFilter.appendChild(opt);
+          });
+
+          // Add Custom Option
+          const optCustom = document.createElement('option');
+          optCustom.value = 'custom';
+          optCustom.textContent = 'Период с_по_...';
+          yearFilter.appendChild(optCustom);
+
+          // Add Portfolio Option at the bottom
+          const optPortfolio = document.createElement('option');
+          optPortfolio.value = 'portfolio';
+          optPortfolio.textContent = 'Остаток на сегодня';
+          yearFilter.appendChild(optPortfolio);
+
+          yearFilter.disabled = false;
+          yearFilter.value = 'all';
+        }
+
+        function filterRows(allRows) {
+            const filterValue = yearFilter.value;
+            
+            if (colDateIndex == null || colDateIndex < 0) return allRows;
+
+            if (filterValue === 'portfolio') {
+                return filterRowsByPortfolio(allRows);
+            }
+
+            if (filterValue === 'custom') {
+                const dFromStr = dateFromInput.value;
+                const dToStr = dateToInput.value;
+                
+                if (!dFromStr && !dToStr) return allRows;
+
+                const dFrom = dFromStr ? new Date(dFromStr) : new Date(-8640000000000000); 
+                const dTo = dToStr ? new Date(dToStr) : new Date(8640000000000000);
+                dTo.setHours(23, 59, 59, 999);
+
+                if (colIsinIndex == null || colIsinIndex < 0 || colQtyIndex == null || colQtyIndex < 0) {
+                    return allRows.filter(row => {
+                        const rDate = parseExcelDateStr(row[colDateIndex]);
+                        return rDate && rDate >= dFrom && rDate <= dTo;
+                    });
+                }
+
+                return filterRowsByDateRangeWithGrouping(allRows, dFrom, dTo);
+            }
+
+            if (filterValue !== 'all') {
+                const targetYear = parseInt(filterValue, 10);
+                if (!Number.isNaN(targetYear)) {
+                    return filterRowsByYear(allRows, targetYear);
+                }
+            }
+
+            return allRows;
+        }
+
+        function filterRowsByDateRangeWithGrouping(allRows, dFrom, dTo) {
+             const useTicker = colNameIndex != null && colNameIndex >= 0;
+             const groups = new Map();
+
+             allRows.forEach((row, idx) => {
+                const isinVal = row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
+                let tickerVal = '';
+                if (useTicker && row[colNameIndex] !== undefined) {
+                    tickerVal = extractTickerFromName(row[colNameIndex]);
+                }
+                const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
+                const rDate = parseExcelDateStr(row[colDateIndex]);
+
+                if (!groups.has(key)) {
+                    groups.set(key, { rows: [], dates: [], idxs: [] });
+                }
+                const g = groups.get(key);
+                g.rows.push(row);
+                g.dates.push(rDate);
+                g.idxs.push(idx);
+             });
+
+             const includeFlags = new Array(allRows.length).fill(false);
+
+             groups.forEach(group => {
+                const rows = group.rows;
+                const dates = group.dates;
+                const idxs = group.idxs;
+
+                let runningQty = 0;
+                let lastDropIndexBeforeStart = -1;
+
+                for (let i = 0; i < rows.length; i++) {
+                    const q = parseNumber(rows[i][colQtyIndex]);
+                    if (!Number.isNaN(q)) runningQty += q;
+                    
+                    const d = dates[i];
+                    
+                    if (d && d < dFrom) {
+                       if (runningQty === 0) {
+                           lastDropIndexBeforeStart = i;
+                       }
+                    }
+                }
+
+                for(let i=0; i<rows.length; i++) {
+                    const d = dates[i];
+                    if (d) {
+                        if (d >= dFrom && d <= dTo) {
+                            includeFlags[idxs[i]] = true;
+                        } else if (d < dFrom && i > lastDropIndexBeforeStart) {
+                            includeFlags[idxs[i]] = true;
+                        }
+                    }
+                }
+             });
+
+             const result = [];
+             for(let i=0; i<allRows.length; i++) {
+                 if(includeFlags[i]) result.push(allRows[i]);
+             }
+             return result;
+        }
+
+        function filterRowsByYear(allRows, targetYear) {
+          if (colDateIndex == null || colDateIndex < 0) return allRows;
+
+          if (colIsinIndex == null || colIsinIndex < 0 ||
+              colQtyIndex  == null || colQtyIndex  < 0) {
+            return allRows.filter(row =>
+              extractYearFromDateStr(row[colDateIndex]) === targetYear
+            );
+          }
+
+          const useTicker = colNameIndex != null && colNameIndex >= 0;
+          const groups = new Map();
+
+          allRows.forEach((row, idx) => {
+            const isinVal =
+              row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
+
+            let tickerVal = '';
+            if (useTicker && row[colNameIndex] !== undefined) {
+              tickerVal = extractTickerFromName(row[colNameIndex]);
+            }
+
+            const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
+
+            const year = extractYearFromDateStr(row[colDateIndex]);
+
+            if (!groups.has(key)) {
+              groups.set(key, { rows: [], years: [], idxs: [] });
+            }
+            const g = groups.get(key);
+            g.rows.push(row);
+            g.years.push(year);
+            g.idxs.push(idx);
+          });
+
+          const includeFlags = new Array(allRows.length).fill(false);
+
+          groups.forEach(group => {
+            const rows  = group.rows;
+            const years = group.years;
+            const idxs  = group.idxs;
+
+            const hasYearTxn = years.some(y => y === targetYear);
+            if (!hasYearTxn) return;
+
+            let runningQty = 0;
+            let lastDropIndex = -1;
+
+            for (let i = 0; i < rows.length; i++) {
+              const q = parseNumber(rows[i][colQtyIndex]);
+              if (!Number.isNaN(q)) runningQty += q;
+              const y = years[i];
+              if (y != null && y < targetYear && runningQty === 0) {
+                lastDropIndex = i;
+              }
+            }
+
+            const startIndex = lastDropIndex + 1;
+            for (let i = startIndex; i < rows.length; i++) {
+              const y = years[i];
+              if (y === targetYear || (y != null && y < targetYear)) {
+                includeFlags[idxs[i]] = true;
+              }
+            }
+          });
+
+          const result = [];
+          for (let i = 0; i < allRows.length; i++) {
+            if (includeFlags[i]) result.push(allRows[i]);
+          }
+          return result;
+        }
+
+        function filterRowsByPortfolio(allRows) {
+          if (colIsinIndex == null || colIsinIndex < 0 || colQtyIndex == null || colQtyIndex < 0) {
+            return allRows;
+          }
+
+          const useTicker = colNameIndex != null && colNameIndex >= 0;
+          const groups = new Map();
+
+          allRows.forEach((row, idx) => {
+            const isinVal =
+              row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
+
+            let tickerVal = '';
+            if (useTicker && row[colNameIndex] !== undefined) {
+              tickerVal = extractTickerFromName(row[colNameIndex]);
+            }
+
+            const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
+
+            if (!groups.has(key)) {
+              groups.set(key, { rows: [], idxs: [] });
+            }
+            const g = groups.get(key);
+            g.rows.push(row);
+            g.idxs.push(idx);
+          });
+
+          const includeFlags = new Array(allRows.length).fill(false);
+
+          groups.forEach(group => {
+            const rows = group.rows;
+            const idxs = group.idxs;
+
+            let runningQty = 0;
+            let lastDropIndex = -1;
+
+            for (let i = 0; i < rows.length; i++) {
+              const q = parseNumber(rows[i][colQtyIndex]);
+              if (!Number.isNaN(q)) runningQty += q;
+              if (runningQty === 0) lastDropIndex = i;
+            }
+
+            if (runningQty === 0) return;
+
+            const startIndex = lastDropIndex + 1;
+            for (let i = startIndex; i < rows.length; i++) {
+              includeFlags[idxs[i]] = true;
+            }
+          });
+
+          const result = [];
+          for (let i = 0; i < allRows.length; i++) {
+            if (includeFlags[i]) result.push(allRows[i]);
+          }
+          return result;
+        }
+
+        async function applyYearFilter() {
+          if (!fullData || fullData.length <= 1) return;
+          if (colPriceIndex == null || colIsinIndex == null || colQtyIndex == null) return;
+
+          const header  = fullData[0];
+          const allRows = fullData.slice(1);
+          
+          const rowsToUse = selectedPosition === null
+            ? filterRows(allRows)
+            : selectedPosition.rows;
+
+          lastData = [header, ...rowsToUse];
+          await renderTablesByIsin(
+            lastData,
+            colPriceIndex,
+            colCoeffIndex,
+            colIsinIndex,
+            colQtyIndex,
+            colCostIndex,
+            colSaleAmountIndex,
+            colProfitIndex,
+            colBalanceQtyIndex,
+            colBalanceCostIndex,
+            colAvgCostIndex,
+            colProfitKztIndex
+          );
+          updateButtonsState();
+        }
+
+        function filterSimpleTableByDateRange(fullTable, dateColumnTitle) {
+            const filterValue = yearFilter.value;
+            if (!fullTable || fullTable.length <= 1) return fullTable;
+            if (filterValue === 'all' || filterValue === 'portfolio') return fullTable;
+
+            const header = fullTable[0];
+            const dateIdx = header.findIndex(c => String(c).trim().toUpperCase() === dateColumnTitle.toUpperCase());
+            if (dateIdx === -1) return fullTable;
+
+            let dFrom = null;
+            let dTo = null;
+            let targetYear = null;
+
+            if (filterValue === 'custom') {
+                const dFromStr = dateFromInput.value;
+                const dToStr = dateToInput.value;
+                if (!dFromStr && !dToStr) return fullTable;
+                dFrom = dFromStr ? new Date(dFromStr) : new Date(-8640000000000000);
+                dTo = dToStr ? new Date(dToStr) : new Date(8640000000000000);
+                dTo.setHours(23,59,59,999);
+            } else {
+                targetYear = parseInt(filterValue, 10);
+                if (Number.isNaN(targetYear)) return fullTable;
+            }
+
+            const result = [header];
+            for (let i = 1; i < fullTable.length; i++) {
+                const row = fullTable[i];
+                const dateVal = row[dateIdx];
+                const rDate = parseExcelDateStr(dateVal);
+                
+                if (rDate) {
+                    if (targetYear !== null) {
+                        if (rDate.getFullYear() === targetYear) result.push(row);
+                    } else if (dFrom && dTo) {
+                        if (rDate >= dFrom && rDate <= dTo) result.push(row);
+                    }
+                }
+            }
+            return result;
+        }
+
+        function applyYearFilterToDividendsAndRepo() {
+          if (dividendsDataFull && dividendsTable) {
+            dividendsData = filterSimpleTableByDateRange(dividendsDataFull, 'ДАТА ТРАНЗАКЦИИ');
+            renderSimpleTable(dividendsTable, dividendsData);
+          }
+          if (repoDataFull && repoTable) {
+            repoData = filterSimpleTableByDateRange(repoDataFull, 'ДАТА ТРАНЗАКЦИИ');
+            renderSimpleTable(repoTable, repoData, {
+              emptyMessage: repoDataFull.length === 1 ? 'Операций РЕПО нет' : 'За выбранный период операций РЕПО нет'
+            });
+          }
+        }
+
+        if (yearFilter) {
+          yearFilter.addEventListener('change', () => {
+            const val = yearFilter.value;
+            if (val === 'custom') {
+                customDateRangeDiv.classList.add('active');
+                dateToInput.disabled = !dateFromInput.value; 
+            } else {
+                customDateRangeDiv.classList.remove('active');
+                applyYearFilter();
+                applyYearFilterToDividendsAndRepo();
+                updateYearReportButtonState();
+            }
+          });
+        }
+
+        if (dateFromInput && dateToInput) {
+            dateToInput.disabled = true;
+
+            dateFromInput.addEventListener('change', () => {
+                if (dateFromInput.value) {
+                    dateToInput.disabled = false;
+                } else {
+                    dateToInput.disabled = true;
+                    dateToInput.value = '';
+                }
+            });
+
+            dateToInput.addEventListener('change', () => {
+                if (yearFilter.value === 'custom' && dateFromInput.value && dateToInput.value) {
+                    applyYearFilter();
+                    applyYearFilterToDividendsAndRepo();
+                    updateYearReportButtonState();
+                }
+            });
+        }
+
+        function renderSimpleTable(tableEl, dataTable, options = {}) {
+          if (!tableEl) return;
+          tableEl.innerHTML = '';
+          if (!dataTable || dataTable.length === 0) return;
+
+          const headerRow = dataTable[0];
+          const rowCount  = dataTable.length;
+
+          const visibleCols = [];
+          for (let col = 0; col < headerRow.length; col++) {
+            let hasData = rowCount === 1 && options.emptyMessage && String(headerRow[col] ?? '').trim() !== '';
+            for (let r = 1; r < rowCount; r++) {
+              const val = dataTable[r][col];
+              if (val !== undefined && String(val).trim() !== '') {
+                hasData = true;
+                break;
+              }
+            }
+            if (hasData) visibleCols.push(col);
+          }
+          if (!visibleCols.length) return;
+
+          const thead = document.createElement('thead');
+
+          if (options.asOfDate) {
+            const infoTr = document.createElement('tr');
+            infoTr.className = 'cb-asof-row';
+            const th = document.createElement('th');
+            th.colSpan = visibleCols.length;
+            th.textContent = 'По состоянию на: ' + options.asOfDate;
+            infoTr.appendChild(th);
+            thead.appendChild(infoTr);
+          }
+
+          const cellClasses = headerRow.map(value => {
+            const label = String(value ?? '').trim().toLowerCase().replace(/ё/g, 'е');
+            if (/^(количество|кол-во|сумма|объем|комисси|стоимость|цена|вознаграждение|ставка|доход)/.test(label)) return 'report-number';
+            if (/^(isin|дата|номер заказа)/.test(label)) return 'report-code';
+            if (/^(наименование|инструмент|тип|операция|адрес)/.test(label)) return 'report-description';
+            return '';
+          });
+
+          const headTr = document.createElement('tr');
+          visibleCols.forEach(colIndex => {
+            const th = document.createElement('th');
+            th.className = cellClasses[colIndex];
+            th.textContent = headerRow[colIndex];
+            headTr.appendChild(th);
+          });
+          thead.appendChild(headTr);
+
+          const tbody = document.createElement('tbody');
+          for (let i = 1; i < rowCount; i++) {
+            const tr = document.createElement('tr');
+            visibleCols.forEach(colIndex => {
+              const td = document.createElement('td');
+              td.className = cellClasses[colIndex];
+              const val = dataTable[i][colIndex];
+              td.textContent = (val === undefined || val === null) ? '' : val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          }
+
+          if (rowCount === 1 && options.emptyMessage) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = visibleCols.length;
+            cell.textContent = options.emptyMessage;
+            cell.style.textAlign = 'center';
+            cell.style.color = 'var(--text-secondary)';
+            cell.style.padding = '16px';
+            row.appendChild(cell);
+            tbody.appendChild(row);
+          }
+
+          tableEl.appendChild(thead);
+          tableEl.appendChild(tbody);
+        }
+
+        function extractSimpleTableFromSheet(sheet) {
+          if (!sheet) return null;
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          if (!rows || !rows.length) return null;
+
+          let headerIdx = -1;
+          for (let i = 0; i < rows.length; i++) {
+            const firstCell = String(rows[i][0] ?? '').trim();
+            if (firstCell === '№') { headerIdx = i; break; }
+          }
+          if (headerIdx === -1) return null;
+
+          const headerRow = rows[headerIdx].slice();
+          const resultRows = [];
+          for (let i = headerIdx + 1; i < rows.length; i++) {
+            const row = rows[i];
+            const hasData = row.some(v => String(v).trim() !== '');
+            if (!hasData) break;
+            resultRows.push(row.slice(0, headerRow.length));
+          }
+          return [headerRow, ...resultRows];
+        }
+
+        function extractCbAsOfDateFromSheet(sheet) {
+          if (!sheet) return '';
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          if (!rows || !rows.length) return '';
+
+          let labelRow = -1;
+          let labelCol = -1;
+
+          for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            for (let j = 0; j < row.length; j++) {
+              const cellText = String(row[j] ?? '').trim().toUpperCase();
+              if (cellText === 'ПО СОСТОЯНИЮ НА') {
+                labelRow = i; labelCol = j; break;
+              }
+            }
+            if (labelRow !== -1) break;
+          }
+
+          if (labelRow === -1) return '';
+
+          function getFirstNonEmpty(row, startCol) {
+            if (!row) return '';
+            for (let k = startCol; k < row.length; k++) {
+              const s = String(row[k] ?? '').trim();
+              if (s) return row[k];
+            }
+            return '';
+          }
+
+          let rawVal = getFirstNonEmpty(rows[labelRow], labelCol + 1);
+          if (!rawVal && labelRow + 1 < rows.length) {
+            rawVal = getFirstNonEmpty(rows[labelRow + 1], 0);
+          }
+          if (!rawVal) return '';
+          return formatExcelDate(rawVal);
+        }
+
+        function normalizeDividendsTable(table) {
+          if (!table || table.length <= 1) return table;
+          const dHeader = table[0];
+          const dIdxDate = dHeader.findIndex(c =>
+            String(c).trim().toUpperCase() === 'ДАТА ТРАНЗАКЦИИ'
+          );
+          if (dIdxDate === -1) return table;
+          for (let i = 1; i < table.length; i++) {
+            if (table[i][dIdxDate] !== undefined) {
+              table[i][dIdxDate] = formatExcelDate(table[i][dIdxDate]);
+            }
+          }
+          return table;
+        }
+
+        function normalizeRepoTable(table) {
+          if (!table || table.length <= 1) return table;
+          const rHeader = table[0];
+          const rIdxDate = rHeader.findIndex(c =>
+            String(c).trim().toUpperCase() === 'ДАТА ТРАНЗАКЦИИ'
+          );
+          if (rIdxDate === -1) return table;
+          for (let i = 1; i < table.length; i++) {
+            if (table[i][rIdxDate] !== undefined) {
+              table[i][rIdxDate] = formatExcelDate(table[i][rIdxDate]);
+            }
+          }
+          return table;
+        }
+
+        // ===== Core: processing workbook =====
+        async function processWorkbookArrayBuffer(arrayBuffer, sourceLabelForUi) {
+          const generation = ++reportGeneration;
+          try {
+            const data = new Uint8Array(arrayBuffer);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const sheetNames = workbook.SheetNames;
+
+            // Лист 1: Движение ФИ
+            const sheetFi = workbook.Sheets[sheetNames[0]];
+            const rowsFi  = XLSX.utils.sheet_to_json(sheetFi, { header: 1, defval: '' });
+            if (!rowsFi.length) {
+              alert('Не удалось прочитать данные из файла.');
+              return;
+            }
+
+            const headerInfo = extractHeaderInfoFromFiSheet(sheetFi);
+            setMeta(headerInfo);
+
+            const headerIndex = rowsFi.findIndex(row =>
+              row.some(cell => String(cell).trim().toUpperCase() === 'ISIN ЦБ')
+            );
+            if (headerIndex === -1) {
+              alert('Не найдена строка с заголовком "ISIN ЦБ" на листе "Движение ФИ".');
+              return;
+            }
+
+            const header = rowsFi[headerIndex].slice();
+            const rowsAfterHeader = rowsFi.slice(headerIndex + 1);
+
+            const findIndexCI = (title) =>
+              header.findIndex(c => String(c).trim().toUpperCase() === title.toUpperCase());
+
+            const isinIndex          = findIndexCI('ISIN ЦБ');
+            const priceAcquireIndex  = findIndexCI('ЦЕНА ПРИОБРЕТЕНИЯ ОДНОЙ ЦБ');
+            let   priceIndex         = findIndexCI('ЦЕНА');
+            const coeffIndex         = findIndexCI('КОЭФФИЦИЕНТ КОНВЕРТАЦИИ');
+            const dateTradeIndex     = header.findIndex(value => normalizeKey(value) === 'ДАТА ТОРГОВОЙ ОПЕРАЦИИ');
+            const qtyIndex           = findIndexCI('КОЛИЧЕСТВО ЦБ');
+            const marketIndex        = findIndexCI('РЫНОК ЦБ');
+
+            colNameIndex       = findIndexCI('НАИМЕНОВАНИЕ (ТИП)');
+            colTypeIndex       = findIndexCI('ТИП ЦБ');
+            colCurrencyIndex   = findIndexCI('КОД ВАЛЮТЫ');
+            colDirectionIndex = findIndexCI('НАПРАВЛЕНИЕ ОПЕРАЦИИ');
+            colCountryIndex    = findIndexCI('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА');
+
+            // Find Transfer Columns
+            colTransferFromIndex = findIndexCI('ПЕРЕВОД ОТКУДА');
+            colTransferToIndex   = findIndexCI('ПЕРЕВОД КУДА');
+
+            if (priceAcquireIndex !== -1 && priceIndex === -1) {
+              header[priceAcquireIndex] = 'Цена';
+              priceIndex = priceAcquireIndex;
+            }
+
+            function ensureColumn(title) {
+              const idx = header.findIndex(c => String(c).trim().toUpperCase() === title.toUpperCase());
+              if (idx !== -1) return idx;
+              header.push(title);
+              return header.length - 1;
+            }
+
+            const costIndex        = ensureColumn('Себестоимость');
+            const saleAmountIndex  = ensureColumn('Сумма при продаже');
+            const profitIndex      = ensureColumn('Прибыль / Убыток');
+            // !! NEW COLUMN (В данных создаем)
+            const profitKztIndex   = ensureColumn('Прибыль / Убыток эквивалент в тенге');
+
+            const balanceQtyIndex  = ensureColumn('Остаток (шт)');
+            const balanceCostIndex = ensureColumn('Балансовая стоимость остатка');
+            const avgCostTitle = 'Средняя цена FIFO за 1 ЦБ';
+            const legacyAvgCostIndex = ['Сред. стоимость остатка', 'Сред. цена на остаток по FIFO']
+              .map(findIndexCI)
+              .find(index => index !== -1) ?? -1;
+            if (legacyAvgCostIndex !== -1 && findIndexCI(avgCostTitle) === -1) {
+              header[legacyAvgCostIndex] = avgCostTitle;
+            }
+            const avgCostIndex     = ensureColumn(avgCostTitle);
+
+            colPriceIndex        = priceIndex;
+            colCoeffIndex        = coeffIndex;
+            colIsinIndex         = isinIndex;
+            colQtyIndex          = qtyIndex;
+            colCostIndex         = costIndex;
+            colSaleAmountIndex   = saleAmountIndex;
+            colProfitIndex       = profitIndex;
+            // SAVE INDEX
+            colProfitKztIndex    = profitKztIndex;
+
+            colBalanceQtyIndex   = balanceQtyIndex;
+            colBalanceCostIndex  = balanceCostIndex;
+            colAvgCostIndex      = avgCostIndex;
+            colDateIndex         = dateTradeIndex;
+            colMarketIndex       = marketIndex;
+
+            const dataRowsFi = rowsAfterHeader
+              .filter(r => r.some(c => String(c).trim() !== ''))
+              .filter(row => {
+                if (isinIndex === -1) return true;
+                const val = row[isinIndex] === undefined ? '' : row[isinIndex];
+                return String(val).trim() !== '';
+              })
+              .map(row => {
+                if (dateTradeIndex !== -1 && row[dateTradeIndex] !== undefined) {
+                  row[dateTradeIndex] = formatExcelDate(row[dateTradeIndex]);
+                }
+                return row;
+              });
+
+            selectedPosition = null;
+            positionDetail.hidden = true;
+            reportChanges = [];
+            fullData = [header, ...dataRowsFi];
+            lastData = fullData;
+
+            convertDecimalDotsToCommasForColumns(fullData, [priceIndex, coeffIndex]);
+            computeMissingArrivalInfo(fullData, isinIndex, qtyIndex, colNameIndex);
+
+            buildYearFilterOptions(fullData, dateTradeIndex);
+            await applyYearFilter();
+            if (generation !== reportGeneration) return;
+
+            // Листы 2–4
+            dividendsData      = null;
+            repoData           = null;
+            cbData             = null;
+            cbAsOfDate         = '';
+            dividendsDataFull  = null;
+            repoDataFull       = null;
+
+            const sheetDividends = sheetNames[1] ? workbook.Sheets[sheetNames[1]] : null;
+            const sheetRepo      = sheetNames[2] ? workbook.Sheets[sheetNames[2]] : null;
+            const sheetCb        = sheetNames[3] ? workbook.Sheets[sheetNames[3]] : null;
+
+            reportSources = {
+              dividends: extractHeaderInfoFromFiSheet(sheetDividends),
+              repo: extractHeaderInfoFromFiSheet(sheetRepo),
+              cb: extractHeaderInfoFromFiSheet(sheetCb)
+            };
+            dividendsData = normalizeDividendsTable(extractSimpleTableFromSheet(sheetDividends));
+            repoData      = normalizeRepoTable(extractSimpleTableFromSheet(sheetRepo));
+            cbAsOfDate    = extractCbAsOfDateFromSheet(sheetCb);
+            cbData        = extractSimpleTableFromSheet(sheetCb);
+
+            dividendsDataFull = dividendsData;
+            repoDataFull      = repoData;
+
+            renderSupplementaryReports();
+
+            if (sourceLabelForUi) fileLabel.textContent = sourceLabelForUi;
+            switchTab('portfolio');
+            updateButtonsState();
+            saveLoadedReport();
+
+          } catch (err) {
+            console.error(err);
+            alert('Ошибка при обработке файла.');
+          }
+        }
+
+        processBtn.addEventListener('click', () => {
+          if (!selectedFile) {
+            alert('Сначала выберите Excel.');
+            return;
+          }
+          const generation = reportGeneration;
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            if (generation !== reportGeneration) return;
+            processWorkbookArrayBuffer(e.target.result, selectedFile.name);
+          };
+          reader.readAsArrayBuffer(selectedFile);
+        });
+
+        // ===== HS modal logic =====
+        function openHsModal(){
+          if (hsBtn && hsBtn.disabled) return;
+          if (!hsModal) return;
+          hsModal.style.display = 'flex';
+          if (hsAccountInput) {
+            hsAccountInput.value = '';
+            setTimeout(() => hsAccountInput.focus(), 0);
+          }
+        }
+        function closeHsModal(){
+          if (!hsModal) return;
+          hsModal.style.display = 'none';
+        }
+
+        if (hsBtn) {
+          hsBtn.addEventListener('click', () => {
+            if (hsBtn.disabled) return;
+            openHsModal();
+          });
+        }
+
+        if (hsCancelBtn) {
+          hsCancelBtn.addEventListener('click', closeHsModal);
+        }
+
+        if (hsModal) {
+          hsModal.addEventListener('click', (e) => {
+            if (e.target === hsModal) closeHsModal();
+          });
+        }
+
+        async function handleHsProcess(){
+          const acc = String(hsAccountInput ? hsAccountInput.value : '').trim();
+          if (!acc) {
+            alert('Введите номер лицевого счёта.');
+            return;
+          }
+
+          try {
+             alert("HS API не подключен в этом демо. Пожалуйста, используйте загрузку Excel файла.");
+             closeHsModal();
+
+          } catch (e) {
+            console.error(e);
+            alert(e && e.message ? e.message : 'Не удалось получить данные из HS.');
+          }
+        }
+
+        if (hsProcessBtn) {
+          hsProcessBtn.addEventListener('click', handleHsProcess);
+        }
+        if (hsAccountInput) {
+          hsAccountInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') handleHsProcess();
+            if (e.key === 'Escape') closeHsModal();
+          });
+        }
+
+        function clearTables() {
+          if (tablesWrapper) tablesWrapper.innerHTML = '';
+          if (navList) navList.innerHTML = '';
+          if (navCount) navCount.textContent = '0';
+
+          navYellowCount = 0;
+          navRedCount    = 0;
+          navInfoCount   = 0;
+          updateNavStats();
+        }
+
+        // --- SCROLL SPY INIT ---
+        function initScrollSpy() {
+            if (scrollObserver) {
+                scrollObserver.disconnect();
+            }
+
+            const tableContainerEl = document.getElementById('table-container');
+
+            const options = {
+                root: tableContainerEl,
+                rootMargin: '-40% 0px -60% 0px', 
+                threshold: 0
+            };
+
+            scrollObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const id = entry.target.getAttribute('id');
+                        document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+                        const activeBtn = document.querySelector(`.nav-item[data-target="${id}"]`);
+                        if (activeBtn) {
+                            activeBtn.classList.add('active');
+                            activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        }
+                    }
+                });
+            }, options);
+
+            tablesWrapper.querySelectorAll('.table-wrapper').forEach(section => {
+                scrollObserver.observe(section);
+            });
+        }
+
+        async function renderTablesByIsin(
+          data,
+          priceColIndex,
+          coeffColIndex,
+          isinColIndex,
+          qtyColIndex,
+          costColIndex,
+          saleAmountColIndex,
+          profitColIndex,
+          balanceQtyColIndex,
+          balanceCostColIndex,
+          avgCostColIndex,
+          profitKztColIndex // NEW ARG
+        ) {
+          const job = ++movementJob;
+          const generation = reportGeneration;
+          if (!data || data.length <= 1) {
+            movementBusy = false;
+            movementFailed = false;
+            clearTables();
+            if (placeholder) placeholder.style.display = 'flex';
+            return;
+          }
+
+          if (placeholder) placeholder.style.display = 'none';
+          clearTables();
+          movementBusy = true;
+          movementFailed = false;
+          updateButtonsState();
+
+          let currentKey      = null;
+          let currentLabel    = null;
+          let table           = null;
+          let tbody           = null;
+          let wrapper         = null;
+          let groupHasRed     = false;
+          let groupHasYellow  = false;
+          let groupHasEditedRed = false; 
+          let groupHasEditedYellow = false; 
+          let groupHasMultipleTickers = false;
+          
+          let sectionCounter = 0; // Для ID таблиц
+
+          const header = data[0];
+          const rows   = data.slice(1);
+
+          const isinTickers = {};
+          if (isinColIndex != null && isinColIndex >= 0 &&
+              colNameIndex != null && colNameIndex >= 0) {
+            rows.forEach(row => {
+              const isinVal =
+                row[isinColIndex] !== undefined ? String(row[isinColIndex]).trim() : '';
+              if (!isinVal) return;
+              const rawName  = row[colNameIndex];
+              const tickerVal = extractTickerFromName(rawName);
+              if (!tickerVal) return;
+              if (!isinTickers[isinVal]) isinTickers[isinVal] = new Set();
+              isinTickers[isinVal].add(tickerVal);
+            });
+          }
+
+          const shownNoteForIsin = {};
+
+          function getGroupKey(row) {
+            if (selectedPosition?.merged) return selectedPosition.isin;
+            const isinVal =
+              isinColIndex != null && isinColIndex >= 0 && row[isinColIndex] !== undefined
+                ? String(row[isinColIndex]).trim()
+                : '';
+            let tickerVal = '';
+            if (colNameIndex != null && colNameIndex >= 0 && row[colNameIndex] !== undefined) {
+              tickerVal = extractTickerFromName(row[colNameIndex]);
+            }
+            return tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
+          }
+
+          function getLabelFromKey(row) {
+            if (selectedPosition?.merged) return selectedPosition.isin + ' (' + selectedPosition.name + ')';
+            const isinVal =
+              isinColIndex != null && isinColIndex >= 0 && row[isinColIndex] !== undefined
+                ? String(row[isinColIndex]).trim()
+                : '';
+            let tickerVal = '';
+            if (colNameIndex != null && colNameIndex >= 0 && row[colNameIndex] !== undefined) {
+              tickerVal = extractTickerFromName(row[colNameIndex]);
+            }
+            return tickerVal ? `${isinVal} (${tickerVal})` : isinVal;
+          }
+
+          function styleMovementCell(cell, index) {
+            if (index === colDateIndex || normalizeKey(header[index]) === 'ДАТА ТОРГОВОЙ ОПЕРАЦИИ') cell.classList.add('movement-date');
+            if (index === colCountryIndex || index === colCurrencyIndex || index === colMarketIndex) cell.classList.add('movement-short');
+            if (index === priceColIndex) cell.classList.add('movement-price');
+            if (/комисси/i.test(header[index])) cell.classList.add('movement-number');
+            if (index === colNameIndex || index === colDirectionIndex || index === colTransferFromIndex || index === colTransferToIndex) {
+              cell.classList.add('movement-description');
+            }
+            if (index === colNameIndex) cell.classList.add('movement-name');
+            if (index === colDirectionIndex) cell.classList.add('movement-operation');
+            if (index === isinColIndex || /^ISIN(?:\s|$)/i.test(String(header[index] ?? '').trim())) {
+              cell.classList.add('movement-identifier');
+            }
+            if (index === qtyColIndex || index === priceColIndex || index === coeffColIndex || isCalcCol(index)) {
+              cell.classList.add('movement-number');
+            }
+            if (index === qtyColIndex || index === priceColIndex) cell.classList.add('movement-key-value');
+          }
+
+          function isCalcCol(idx) {
+            return idx === costColIndex ||
+                   idx === saleAmountColIndex ||
+                   idx === profitColIndex ||
+                   idx === balanceQtyColIndex ||
+                   idx === balanceCostColIndex ||
+                   idx === avgCostColIndex ||
+                   idx === profitKztColIndex; 
+          }
+
+          const profitTotals = new Map();
+
+          function profitTone(value) {
+            return value < 0 ? 'movement-loss' : 'movement-gain';
+          }
+
+          function finalizeGroup() {
+            if (!table) return;
+            if (profitTotals.size) {
+              const foot = document.createElement('tfoot');
+              const beforeProfit = profitColIndex - (profitKztColIndex >= 0 && profitKztColIndex < profitColIndex ? 1 : 0);
+              const afterProfit = header.length - beforeProfit - 1 - (profitKztColIndex >= 0 ? 1 : 0);
+              for (const [currency, cents] of profitTotals) {
+                const line = document.createElement('tr');
+                const caption = document.createElement('th');
+                caption.scope = 'row';
+                caption.colSpan = beforeProfit;
+                caption.textContent = 'Итого · ' + currency;
+                line.appendChild(caption);
+                const amount = document.createElement('td');
+                amount.classList.add('movement-number');
+                amount.textContent = formatNumberComma(cents / 100);
+                amount.classList.add(profitTone(cents));
+                line.appendChild(amount);
+                if (afterProfit > 0) {
+                  const rest = document.createElement('td');
+                  rest.colSpan = afterProfit;
+                  line.appendChild(rest);
+                }
+                foot.appendChild(line);
+              }
+              table.appendChild(foot);
+              profitTotals.clear();
+            }
+            const hasMissingArrival =
+              missingArrivalKeys && missingArrivalKeys.has(currentKey);
+
+            addNavItem(currentLabel, table, groupHasRed, groupHasYellow, groupHasEditedRed, groupHasEditedYellow, hasMissingArrival, groupHasMultipleTickers);
+          }
+
+          let previousKey;
+          const entries = rows.map(row => {
+            const key = getGroupKey(row);
+            const startsGroup = key !== previousKey;
+            previousKey = key;
+            return [row, startsGroup];
+          });
+          try {
+            const results = await movementResults(entries);
+            if (job !== movementJob || generation !== reportGeneration) return;
+            storeMovementResults(entries, results);
+          } catch (error) {
+            if (job === movementJob && generation === reportGeneration) {
+              movementBusy = false;
+              movementFailed = true;
+              showWarning(error.message);
+              updateButtonsState();
+            }
+            return;
+          }
+          movementBusy = false;
+          if (warningBar?.textContent.includes('FIFO') || warningBar?.textContent.includes('Сеанс истёк')) hideWarning();
+          updateButtonsState();
+
+          rows.forEach((row, idx) => {
+            const globalRowIndex = idx + 1;
+            const key    = getGroupKey(row);
+            const label = getLabelFromKey(row);
+
+            const isinVal =
+              isinColIndex != null && isinColIndex >= 0 && row[isinColIndex] !== undefined
+                ? String(row[isinColIndex]).trim()
+                : '';
+
+            const needNewGroup = !table || key !== currentKey;
+
+            if (needNewGroup) {
+              if (table) finalizeGroup();
+
+              currentKey    = key;
+              currentLabel = label;
+
+              groupHasRed = false;
+              groupHasYellow = false;
+              groupHasEditedRed = false;
+              groupHasEditedYellow = false;
+
+              sectionCounter++;
+              const sectionId = 'section-' + sectionCounter;
+
+              wrapper = document.createElement('div');
+              wrapper.className = 'table-wrapper';
+              wrapper.id = sectionId;
+
+              const hasMissingForGroup =
+                missingArrivalKeys && missingArrivalKeys.has(currentKey);
+              if (hasMissingForGroup) {
+                const warnDiv = document.createElement('div');
+                warnDiv.className = 'local-warning';
+                warnDiv.textContent =
+                  'По данному инструменту (ISIN+тикер) общее количество ухода превышает общее количество прихода. Пожалуйста, скорректируйте данные и загрузите файл повторно.';
+                wrapper.appendChild(warnDiv);
+              }
+
+              const tickersSet = isinTickers[isinVal];
+              groupHasMultipleTickers =
+                tickersSet && tickersSet.size && tickersSet.size > 1;
+
+              if (groupHasMultipleTickers && !shownNoteForIsin[isinVal]) {
+                const noteDiv = document.createElement('div');
+                noteDiv.className = 'local-note';
+                noteDiv.textContent =
+                  selectedPosition?.merged ? 'Остаток объединяет движения по нескольким тикерам. FIFO рассчитан по общей истории.'
+                    : 'По этому ISIN встречается несколько тикеров. FIFO рассчитан отдельно по связке ISIN и тикера.';
+                wrapper.appendChild(noteDiv);
+                shownNoteForIsin[isinVal] = true;
+              }
+
+              table = document.createElement('table');
+              table.className = 'data-table';
+              const thead = document.createElement('thead');
+              tbody = document.createElement('tbody');
+
+              const headTr = document.createElement('tr');
+              header.forEach((h, colIndex) => {
+                // !!! SKIP RENDERING PROFIT KZT COLUMN IN MAIN VIEW !!!
+                if (colIndex === profitKztColIndex) return;
+
+                const th = document.createElement('th');
+                const shortHeaders = {
+                  [colDateIndex]: 'Дата сделки', [colCountryIndex]: 'Страна', [colCurrencyIndex]: 'Валюта',
+                  [colDirectionIndex]: 'Операция', [qtyColIndex]: 'Кол-во ЦБ',
+                  [coeffColIndex]: 'Коэф. конв.', [balanceCostColIndex]: 'Стоимость остатка',
+                  [avgCostColIndex]: 'Средняя цена FIFO за 1 ЦБ'
+                };
+                th.textContent = shortHeaders[colIndex] || h;
+                th.title = h;
+                th.setAttribute('aria-label', h);
+                styleMovementCell(th, colIndex);
+                if (isCalcCol(colIndex)) th.classList.add('calc-col');
+                if (colIndex === avgCostColIndex) th.classList.add('fifo-average-col');
+                if (groupHasMultipleTickers && colIndex === colNameIndex) {
+                  th.classList.add('market-highlight');
+                }
+                headTr.appendChild(th);
+              });
+              thead.appendChild(headTr);
+              table.appendChild(thead);
+              table.appendChild(tbody);
+
+              table.addEventListener('dblclick', onTableDblClick);
+              if (typeof isTouch !== 'undefined' && isTouch) {
+  attachLongPressEdit(table);
+}
+
+              table.addEventListener('blur', onTableBlur, true);
+
+              wrapper.appendChild(table);
+              tablesWrapper.appendChild(wrapper);
+            }
+
+            let priceNum = NaN;
+            let coeffNum = NaN;
+            if (priceColIndex != null && priceColIndex >= 0) priceNum = parseNumber(row[priceColIndex]);
+            if (coeffColIndex != null && coeffColIndex >= 0) coeffNum = parseNumber(row[coeffColIndex]);
+            const profitForRow = row[profitColIndex] ?? '';
+
+            const tr = document.createElement('tr');
+            row.forEach((cell, colIndex) => {
+              // !!! SKIP RENDERING PROFIT KZT COLUMN IN MAIN VIEW !!!
+              if (colIndex === profitKztColIndex) return;
+
+              const td = document.createElement('td');
+              td.textContent        = cell;
+              td.dataset.rowIndex = String(globalRowIndex);
+              td.dataset.colIndex = String(colIndex);
+              
+              if (colIndex === colIsinIndex) td.classList.add('cell-isin');
+              styleMovementCell(td, colIndex);
+              if (colIndex === profitColIndex && profitForRow !== '') {
+                const cents = Math.round(parseNumber(profitForRow) * 100);
+                const currency = String(row[colCurrencyIndex] ?? '').trim().toUpperCase();
+                if (currency) profitTotals.set(currency, (profitTotals.get(currency) || 0) + cents);
+                td.classList.add(profitTone(cents));
+              }
+              if (/^\d{2}\.\d{2}\.\d{4}$/.test(String(cell).trim())) td.classList.add('movement-date');
+              if (isCalcCol(colIndex))       td.classList.add('calc-col');
+              if (colIndex === avgCostColIndex) td.classList.add('fifo-average-col');
+              
+              if (colIndex === colCurrencyIndex && parseNumber(row[qtyColIndex]) > 0) {
+                td.classList.add('cell-edit-currency');
+                td.title = 'Двойной клик для редактирования кода валюты';
+              }
+              if (colIndex === colNameIndex) {
+                td.classList.add('cell-edit-name');
+                td.title = 'Двойной клик для изменения наименования';
+              } else if (groupHasMultipleTickers && colIndex === colNameIndex) {
+                 td.classList.add('market-highlight');
+              }
+
+              // !! Logic for new column editing (now visible)
+              if (colIndex === colProfitKztIndex) {
+          // Эквивалент в тенге рассчитывается автоматически по курсу на дату операции (после интеграции с API).
+          // Ручной ввод отключён.
+          td.classList.add('cell-readonly');
+          td.title = 'Эквивалент в тенге рассчитывается автоматически по курсу на дату операции (будет доступно после интеграции с API курса валют).';
+        }
+
+              // !!! Редактируемые поля ПЕРЕВОДА !!!
+              if ((colTransferFromIndex != null && colIndex === colTransferFromIndex) || 
+                  (colTransferToIndex != null && colIndex === colTransferToIndex)) {
+                  td.classList.add('cell-edit-transfer');
+                  td.title = 'Двойной клик для редактирования перевода';
+              }
+
+              // CHECK FOR EDITED STATUS
+              const cellKey = `${globalRowIndex}-${colIndex}`;
+              const editStatus = editedCells.get(cellKey);
+
+              if (priceColIndex != null &&
+                  coeffColIndex != null &&
+                  priceColIndex >= 0 &&
+                  coeffColIndex >= 0) {
+                
+                // --- Logic for highlighting red/yellow/edited ---
+                if (priceNum === 0 && coeffNum === 0 && colIndex === priceColIndex) {
+                  td.classList.add('cell-edit-red');
+                  td.title = 'Двойной клик для редактирования цены';
+                  groupHasRed = true;
+                } 
+                else if (priceNum === 0 && coeffNum === 1 && colIndex === coeffColIndex) {
+                  td.classList.add('cell-edit-yellow');
+                  td.title = 'Двойной клик для редактирования коэффициента';
+                  groupHasYellow = true;
+                }
+                else if (editStatus === 'red') {
+                    td.classList.add('cell-edited-red');
+                    groupHasEditedRed = true;
+                }
+                else if (editStatus === 'yellow') {
+                    td.classList.add('cell-edited-yellow');
+                    groupHasEditedYellow = true;
+                }
+              }
+
+              if (td.textContent && td.matches('.movement-number, .movement-date, .movement-identifier')) {
+                td.title = [td.textContent, td.title].filter(Boolean).join(' · ');
+              }
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+
+          if (table) finalizeGroup();
+          
+          setTimeout(initScrollSpy, 100);
+        }
+
+        async function recomputeFifoInLastData() {
+          const data = fullData || lastData;
+          if (!data || data.length <= 1) return true;
+          const job = ++movementJob;
+          const generation = reportGeneration;
+          const groups = [];
+          let currentIsin = null;
+          let byTicker = new Map();
+          for (const row of data.slice(1)) {
+            const isin = String(row[colIsinIndex] ?? '').trim();
+            if (currentIsin === null || (isin && isin !== currentIsin)) {
+              currentIsin = isin;
+              byTicker = new Map();
+            }
+            const ticker = extractTickerFromName(row[colNameIndex]);
+            if (!byTicker.has(ticker)) {
+              const group = [];
+              byTicker.set(ticker, group);
+              groups.push(group);
+            }
+            const group = byTicker.get(ticker);
+            group.push([row, group.length === 0]);
+          }
+          movementBusy = true;
+          updateButtonsState();
+          try {
+            const entries = groups.flat();
+            const results = await movementResults(entries);
+            if (job !== movementJob || generation !== reportGeneration) return false;
+            storeMovementResults(entries, results);
+            movementBusy = false;
+            movementFailed = false;
+            return true;
+          } catch (error) {
+            if (job === movementJob && generation === reportGeneration) {
+              movementBusy = false;
+              movementFailed = true;
+              showWarning(error.message);
+              updateButtonsState();
+            }
+            return false;
+          }
+        }
+
+        function isCalcColIndex(index) {
+          return index === colCostIndex ||
+                 index === colSaleAmountIndex ||
+                 index === colProfitIndex ||
+                 index === colBalanceQtyIndex ||
+                 index === colBalanceCostIndex ||
+                 index === colAvgCostIndex ||
+                 index === colProfitKztIndex; // Include new col
+        }
+
+        function refreshCalcCellsInDom() {
+          if (!lastData) return;
+          const tds = tablesWrapper.querySelectorAll('td');
+          tds.forEach(td => {
+            const rowIndex = parseInt(td.dataset.rowIndex, 10);
+            const colIndex = parseInt(td.dataset.colIndex, 10);
+            if (isNaN(rowIndex) || isNaN(colIndex)) return;
+            if (!lastData[rowIndex]) return;
+            if (isCalcColIndex(colIndex)) {
+              const val = lastData[rowIndex][colIndex];
+              td.textContent = val == null ? '' : val;
+            }
+          });
+        }
+
+        function addNavItem(label, tableEl, hasRed, hasYellow, hasEditedRed, hasEditedYellow, hasMissingArrival, hasMultipleTickers) {
+          if (!navList) return;
+          const item = document.createElement('div');
+          item.className = 'nav-item';
+          
+          const targetId = tableEl.parentElement.id; 
+          item.setAttribute('data-target', targetId);
+
+          if (hasMissingArrival) {
+              item.classList.add('nav-item-red');
+          } else if (hasEditedRed) {
+              item.classList.add('nav-item-edited-red');
+          } else if (hasEditedYellow) {
+              item.classList.add('nav-item-edited-yellow');
+          } else if (hasRed) {
+              item.classList.add('nav-item-red');
+          } else if (hasYellow) {
+              item.classList.add('nav-item-yellow');
+          }
+
+          item.textContent = label || '(без ISIN/тикера)';
+
+          if (hasMultipleTickers) {
+            const badge = document.createElement('span');
+            badge.className = 'nav-info-badge';
+            badge.textContent = 'i';
+            badge.title = 'По данному ISIN в отчёте встретилось несколько разных тикеров. FIFO и средняя цена рассчитываются отдельно по связке ISIN+тикер.';
+            badge.addEventListener('click', (e) => e.stopPropagation());
+            item.appendChild(badge);
+          }
+
+          item.addEventListener('click', () => {
+             const targetEl = document.getElementById(targetId);
+             if (targetEl) {
+                 targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                 document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active'));
+                 item.classList.add('active');
+             }
+            if (typeof isTouch !== 'undefined' && isTouch) {
+  closeNav();
+}
+
+          });
+
+          if (hasYellow) navYellowCount++;
+          if (hasMissingArrival || hasRed) navRedCount++;
+          if (hasMultipleTickers) navInfoCount++;
+          updateNavStats();
+
+          navList.appendChild(item);
+          if (navCount) navCount.textContent = navList.children.length.toString();
+        }
+
+        function startEditing(td) {
+          if (currentEditingCell && currentEditingCell !== td) finishEditing(currentEditingCell);
+          currentEditingCell = td;
+          td.setAttribute('contenteditable', 'true');
+          td.focus();
+
+          const range = document.createRange();
+          range.selectNodeContents(td);
+          const sel = window.getSelection();
+          if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+        }
+
+        async function finishEditing(td) {
+          const rowIndex = parseInt(td.dataset.rowIndex, 10);
+          const colIndex = parseInt(td.dataset.colIndex, 10);
+          
+          if (!isNaN(rowIndex) && !isNaN(colIndex) && lastData && lastData[rowIndex]) {
+            const row = lastData[rowIndex];
+            const before = row[colIndex];
+            const value = td.textContent.trim();
+            if (colIndex === colCurrencyIndex) {
+              const currency = value.toUpperCase();
+              if (!currency || /^[A-Z]{3}$/.test(currency)) row[colIndex] = currency;
+              td.textContent = row[colIndex] ?? '';
+            } else {
+              row[colIndex] = value;
+            }
+            addReportChange(row, colIndex, before, row[colIndex]);
+          }
+
+          td.removeAttribute('contenteditable');
+          if (currentEditingCell === td) currentEditingCell = null;
+
+          if (!isNaN(colIndex) && colIndex === colNameIndex) {
+             computeMissingArrivalInfo(lastData, colIsinIndex, colQtyIndex, colNameIndex);
+             
+             await renderTablesByIsin(
+                lastData,
+                colPriceIndex, colCoeffIndex, colIsinIndex, colQtyIndex,
+                colCostIndex, colSaleAmountIndex, colProfitIndex,
+                colBalanceQtyIndex, colBalanceCostIndex, colAvgCostIndex,
+                colProfitKztIndex
+              );
+             updateNavStats();
+             saveLoadedReport();
+             return;
+          }
+
+          // If edited any calc param OR the KZT column itself
+          if (!isNaN(colIndex) &&
+              (colIndex === colPriceIndex || colIndex === colCoeffIndex || colIndex === colQtyIndex || colIndex === colProfitKztIndex)) {
+            
+            const cellKey = `${rowIndex}-${colIndex}`;
+
+            if (td.classList.contains('cell-edit-red')) {
+               editedCells.set(cellKey, 'red'); // Remember this was a red fix
+               td.classList.remove('cell-edit-red');
+               td.classList.add('cell-edited-red');
+            } else if (td.classList.contains('cell-edit-yellow')) {
+               editedCells.set(cellKey, 'yellow'); // Remember this was a yellow fix
+               td.classList.remove('cell-edit-yellow');
+               td.classList.add('cell-edited-yellow');
+            }
+
+            // Only recompute FIFO if inputs changed, KZT col change doesn't affect FIFO logic
+            if (colIndex !== colProfitKztIndex) {
+                if (!await recomputeFifoInLastData()) return;
+            }
+            refreshCalcCellsInDom();
+            
+            // Re-render nav to update colors
+            await renderTablesByIsin(
+                lastData,
+                colPriceIndex, colCoeffIndex, colIsinIndex, colQtyIndex,
+                colCostIndex, colSaleAmountIndex, colProfitIndex,
+                colBalanceQtyIndex, colBalanceCostIndex, colAvgCostIndex,
+                colProfitKztIndex
+            );
+          }
+          saveLoadedReport();
+        }
+function isEditableTd(td){
+  if (!td) return false;
+
+  // Ручной ввод для колонок "эквивалент в тенге" отключён:
+  // эквивалент будет рассчитываться автоматически по курсу валют на дату операции (после интеграции с API).
+  const table = td.closest('table');
+  if (table){
+    const col = td.cellIndex;
+    const header = table.querySelectorAll('thead th')[col];
+    if (header && /эквивалент\s+в\s+тенге/i.test((header.textContent || '').trim())) return false;
+  }
+
+  return (
+    td.classList.contains('cell-edit-red') ||
+    td.classList.contains('cell-edit-yellow') ||
+    td.classList.contains('cell-edited-red') ||
+    td.classList.contains('cell-edited-yellow') ||
+    td.classList.contains('cell-edit-name') ||
+    td.classList.contains('cell-edit-transfer') ||
+    td.classList.contains('cell-edit-currency')
+  );
+}
+
+function attachLongPressEdit(table){
+  if (!table) return;
+
+  let timer = null;
+  let startTd = null;
+  let moved = false;
+
+  const clear = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    startTd = null;
+    moved = false;
+  };
+
+  table.addEventListener('touchstart', (e) => {
+    if (!isTouch) return;
+    const td = e.target.closest('td');
+    if (!isEditableTd(td)) return;
+
+    moved = false;
+    startTd = td;
+
+    timer = setTimeout(() => {
+      if (!moved && startTd) startEditing(startTd);
+      clear();
+    }, 450);
+  }, { passive: true });
+
+  table.addEventListener('touchmove', () => {
+    moved = true;
+    clear();
+  }, { passive: true });
+
+  table.addEventListener('touchend', clear, { passive: true });
+  table.addEventListener('touchcancel', clear, { passive: true });
+}
+
+       function onTableDblClick(event) {
+  const td = event.target.closest('td');
+  if (!isEditableTd(td)) return;
+  startEditing(td);
+}
+
+
+        function onTableBlur(event) {
+          const td = event.target;
+          if (td === currentEditingCell) finishEditing(td);
+        }
+
+        resetBtn.addEventListener('click', () => {
+          reportGeneration++;
+          reportChanges = [];
+          reportSources = {};
+          try {
+            movementBusy = false;
+            movementFailed = false;
+            localStorage.removeItem(reportStorageKey);
+          } catch (error) {
+            console.error(error);
+          }
+          fileInput.value        = '';
+          selectedFile           = null;
+          lastData               = null;
+          fullData               = null;
+          currentEditingCell     = null;
+          missingArrivalKeys     = new Set();
+          hasMissingTicker       = false;
+          dividendsData          = null;
+          repoData               = null;
+          cbData                 = null;
+          cbAsOfDate             = '';
+          dividendsDataFull      = null;
+          repoDataFull           = null;
+          editedCells            = new Map();
+
+          dividendsSelectedFile = null;
+          repoSelectedFile      = null;
+          cbSelectedFile        = null;
+
+          if (dividendsUploadPanel) dividendsUploadPanel.style.display = 'none';
+          if (repoUploadPanel)      repoUploadPanel.style.display      = 'none';
+          if (cbUploadPanel)        cbUploadPanel.style.display        = 'none';
+
+          if (dividendsFileInput) dividendsFileInput.value = '';
+          if (repoFileInput)      repoFileInput.value      = '';
+          if (cbFileInput)        cbFileInput.value        = '';
+
+          if (dividendsFileLabel) dividendsFileLabel.textContent = '...';
+          if (repoFileLabel)      repoFileLabel.textContent      = '...';
+          if (cbFileLabel)        cbFileLabel.textContent        = '...';
+
+          if (dividendsProcessBtn) dividendsProcessBtn.disabled = true;
+          if (repoProcessBtn)      repoProcessBtn.disabled      = true;
+          if (cbProcessBtn)        cbProcessBtn.disabled        = true;
+
+          clearTables();
+          if (placeholder) placeholder.style.display = 'flex';
+          fileLabel.textContent = 'Файл не выбран';
+
+          if (yearFilter) {
+            yearFilter.innerHTML = '<option value="all">Все доступные годы</option>';
+            yearFilter.value = 'all';
+            yearFilter.disabled = true;
+            customDateRangeDiv.classList.remove('active');
+            dateFromInput.value = '';
+            dateToInput.value = '';
+          }
+
+          if (dividendsTable) dividendsTable.innerHTML = '';
+          if (repoTable)      repoTable.innerHTML      = '';
+          if (cbTable)        cbTable.innerHTML        = '';
+
+          tabBtnDividends.disabled = true;
+          tabBtnRepo.disabled      = true;
+          tabBtnCb.disabled        = true;
+          selectedPosition = null;
+          positionDetail.hidden = true;
+          switchTab('portfolio');
+
+          hideWarning();
+          resetMeta();
+
+          // Reset transfer columns
+          colTransferFromIndex = null;
+          colTransferToIndex = null;
+
+          setSourceMode(null);
+          updateButtonsState();
+        });
+
+        const projectElement = id => document.getElementById(id);
+        const versionsKey = `fin-rez:${storageScope}:report-versions:v1`;
+        const forms = () => [
+          ['Движение', fullData, colDateIndex],
+          ['Дивиденды', dividendsDataFull, transactionDateColumn(dividendsDataFull)],
+          ['РЕПО', repoDataFull, transactionDateColumn(repoDataFull)],
+          ['Остатки ЦБ', cbData, -1]
+        ];
+
+        function transactionDateColumn(table) {
+          return table?.[0]?.findIndex(value => normalizeKey(value) === 'ДАТА ТРАНЗАКЦИИ') ?? -1;
+        }
+
+        function reportDate(value) {
+          const parts = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(value ?? '').trim());
+          if (!parts) return '';
+          return [parts[3], parts[2].padStart(2, '0'), parts[1].padStart(2, '0')].join('-');
+        }
+
+        function addReportChange(row, column, before, after, restored = false) {
+          if (String(before ?? '') === String(after ?? '')) return;
+          const index = fullData.indexOf(row);
+          if (index < 1) return;
+          reportChanges.push({
+            row: index, column, before: before ?? '', after: after ?? '',
+            operation: [row[colDateIndex], row[colNameIndex], row[colIsinIndex]].filter(Boolean).join(' · '),
+            time: new Date().toISOString(), restored
+          });
+        }
+
+        function validReportSnapshot(saved) {
+          const cell = value => value === null || ['string', 'number', 'boolean'].includes(typeof value);
+          const table = value => Array.isArray(value) && value.length > 0 &&
+            value.every(row => Array.isArray(row) && row.every(cell));
+          return saved && table(saved.fullData) &&
+            ['dividendsDataFull', 'repoDataFull', 'cbData'].every(key => saved[key] == null || table(saved[key])) &&
+            ['colPriceIndex', 'colIsinIndex', 'colQtyIndex'].every(key => Number.isInteger(saved[key])) &&
+            Array.isArray(saved.editedCells) && saved.editedCells.every(pair => Array.isArray(pair) && pair.length === 2) &&
+            (saved.reportChanges === undefined || (Array.isArray(saved.reportChanges) && saved.reportChanges.every(change =>
+              change && Number.isInteger(change.row) && change.row > 0 && change.row < saved.fullData.length &&
+              Number.isInteger(change.column) && change.column >= 0 && change.column < saved.fullData[0].length &&
+              cell(change.before) && cell(change.after) && typeof change.time === 'string')));
+        }
+
+        function readVersions() {
+          return JSON.parse(localStorage.getItem(versionsKey) || '[]');
+        }
+
+        function projectListItem(list, label, actionLabel, action, commentAction) {
+          const item = document.createElement('li');
+          item.textContent = label + ' ';
+          if (action) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn';
+            button.textContent = actionLabel;
+            button.addEventListener('click', action);
+            item.append(button);
+          }
+          if (commentAction) {
+            const commentButton = document.createElement('button');
+            commentButton.type = 'button';
+            commentButton.className = 'btn';
+            commentButton.textContent = 'Комментарий';
+            commentButton.addEventListener('click', commentAction);
+            item.append(' ', commentButton);
+          }
+          list.append(item);
+        }
+
+        function renderProject() {
+          const versions = projectElement('version-list');
+          const changes = projectElement('change-list');
+          versions.replaceChildren();
+          changes.replaceChildren();
+          projectElement('version-save').disabled = !fullData;
+          projectElement('project-save').disabled = !fullData;
+          try {
+            const saved = readVersions();
+            if (!saved.length) projectListItem(versions, 'Версий пока нет.');
+            saved.slice().reverse().forEach(version => {
+              projectListItem(versions, [version.name, version.report.meta?.account, new Date(version.time).toLocaleString('ru-RU')].filter(Boolean).join(' · '), 'Открыть', () => openSnapshot(version.report));
+            });
+          } catch {
+            projectListItem(versions, 'Не удалось прочитать сохранённые версии.');
+          }
+          if (!reportChanges.length) projectListItem(changes, 'Правок пока нет.');
+          const latest = new Set();
+          reportChanges.slice().reverse().forEach(change => {
+            const key = change.row + ':' + change.column;
+            const canUndo = !latest.has(key) && !change.restored && String(fullData[change.row][change.column] ?? '') === String(change.after);
+            latest.add(key);
+            const label = [new Date(change.time).toLocaleString('ru-RU'), change.operation,
+              fullData[0][change.column], String(change.before) + ' → ' + String(change.after), change.comment].filter(Boolean).join(' · ');
+            projectListItem(changes, label, 'Отменить правку', canUndo ? () => undoReportChange(change) : null, () => {
+              const comment = prompt('Комментарий к правке', change.comment || '');
+              if (comment === null) return;
+              change.comment = comment.trim();
+              if (!saveLoadedReport()) projectElement('project-status').textContent = 'Браузер не смог сохранить комментарий.';
+              renderProject();
+            });
+          });
+        }
+
+        async function undoReportChange(change) {
+          const row = fullData[change.row];
+          const before = row[change.column];
+          row[change.column] = change.before;
+          addReportChange(row, change.column, before, change.before, true);
+          if ([colPriceIndex, colCoeffIndex, colQtyIndex].includes(change.column) && !await recomputeFifoInLastData()) return;
+          computeMissingArrivalInfo(fullData, colIsinIndex, colQtyIndex, colNameIndex);
+          await applyYearFilter();
+          if (document.querySelector('.tab-btn-active')?.dataset.tab === 'portfolio') renderPortfolio();
+          saveLoadedReport();
+          renderProject();
+        }
+
+        async function openSnapshot(report) {
+          const status = projectElement('project-status');
+          try {
+            if (!validReportSnapshot(report)) throw new Error('Файл проекта не распознан.');
+            if (fullData && !confirm('Заменить текущий рабочий отчёт выбранной версией или копией?')) return;
+            await loadReportSnapshot(report);
+            status.textContent = saveLoadedReport() ? 'Отчёт открыт.' : 'Отчёт открыт. Браузер не смог сохранить его после обновления страницы.';
+            renderProject();
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        }
+
+        projectElement('project-btn').addEventListener('click', () => {
+          projectElement('project-status').textContent = '';
+          renderProject();
+          projectElement('project-dialog').showModal();
+        });
+        projectElement('version-save').addEventListener('click', () => {
+          const name = prompt('Название версии', 'Проверенный отчёт')?.trim();
+          if (!name || !fullData) return;
+          const status = projectElement('project-status');
+          try {
+            const versions = readVersions();
+            versions.push({ name, time: new Date().toISOString(), report: snapshotReport() });
+            localStorage.setItem(versionsKey, JSON.stringify(versions));
+            status.textContent = 'Версия сохранена.';
+            renderProject();
+          } catch {
+            status.textContent = 'Не удалось сохранить версию в браузере. Скачайте копию отчёта.';
+          }
+        });
+        projectElement('project-save').addEventListener('click', () => {
+          if (!fullData) return;
+          const file = new Blob([JSON.stringify({ format: 'fin-rez-project', version: 1, report: snapshotReport() })], { type: 'application/json' });
+          const url = URL.createObjectURL(file);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'fin-rez-project-' + new Date().toISOString().slice(0, 10) + '.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        projectElement('project-open').addEventListener('click', () => projectElement('project-file').click());
+        projectElement('project-file').addEventListener('change', async event => {
+          const file = event.target.files[0];
+          event.target.value = '';
+          if (!file) return;
+          try {
+            const copy = JSON.parse(await file.text());
+            if (copy.format !== 'fin-rez-project' || copy.version !== 1) throw new Error();
+            openSnapshot(copy.report);
+          } catch {
+            projectElement('project-status').textContent = 'Выберите JSON-копию, скачанную из «Финреза».';
+          }
+        });
+
+        projectElement('four-btn').addEventListener('click', () => {
+          projectElement('four-form').reset();
+          const account = metaAccount.value.trim();
+          projectElement('four-account').textContent = account ? 'Брокерский счёт ' + account : 'Номер брокерского счёта не распознан.';
+          const missing = forms().filter(([, rows]) => !rows?.length).map(([name]) => name);
+          projectElement('four-status').textContent = missing.length ? 'Загрузите формы: ' + missing.join(', ') : '';
+          projectElement('four-form').querySelector('button[type="submit"], button:not([type])').disabled = !!missing.length;
+          projectElement('four-dialog').showModal();
+        });
+        projectElement('four-cancel').addEventListener('click', () => projectElement('four-dialog').close());
+        projectElement('four-form').addEventListener('submit', event => {
+          event.preventDefault();
+          const start = projectElement('four-start').value;
+          const end = projectElement('four-end').value;
+          const status = projectElement('four-status');
+          const account = metaAccount.value.trim();
+          const mismatch = Object.values(reportSources).some(source => account && typeof source?.account === 'string' && source.account.trim() && source.account.trim() !== account);
+          const balanceDate = reportDate(cbAsOfDate);
+          const tables = forms();
+          const outside = tables.find(([, rows, column]) => column >= 0 && rows?.slice(1).some(row => {
+            const date = reportDate(row[column]);
+            return date && (date < start || date > end);
+          }));
+          if (start > end) status.textContent = 'Дата начала позже даты окончания.';
+          else if (mismatch) status.textContent = 'Номера брокерских счетов в загруженных формах различаются.';
+          else if (balanceDate && balanceDate !== end) status.textContent = 'Остатки ЦБ сформированы на ' + cbAsOfDate + '. Укажите эту дату окончания или загрузите нужные остатки.';
+          else if (outside) status.textContent = 'В форме «' + outside[0] + '» есть операции за пределами указанного периода.';
+          else if (tables.some(([, rows]) => !rows?.length)) status.textContent = 'Для выгрузки нужны все четыре формы.';
+          else {
+            try {
+              exportReportWorkbook(true, [start, end]);
+              projectElement('four-dialog').close();
+            } catch (error) {
+              console.error(error);
+              status.textContent = 'Не удалось сформировать Excel.';
+            }
+          }
+        });
+
+        exportBtn.addEventListener('click', async () => {
+          exportBtn.disabled = true;
+          try {
+            await exportReportWorkbook(false);
+          } catch (error) {
+            console.error(error);
+            alert('Не удалось сформировать оформленный Excel. Попробуйте ещё раз.');
+          } finally {
+            updateButtonsState();
+          }
+        });
+        function exportReportWorkbook(full, period = []) {
+  if (movementBusy || movementFailed || !storageScope) throw new Error('Дождитесь успешного расчёта FIFO.');
+  const movement = full ? fullData : lastData;
+  const hasFi = movement && movement.length > (full ? 0 : 1);
+  const hasDiv = dividendsDataFull && dividendsDataFull.length > (full ? 0 : 1);
+  const hasRepo = !!repoDataFull?.length;
+  const hasCb = cbData && cbData.length > (full ? 0 : 1);
+
+  if (!hasFi && !hasDiv && !hasRepo && !hasCb) {
+    alert('Нет данных для выгрузки.');
+    return;
+  }
+
+  const fio = (metaFio && metaFio.value) ? metaFio.value.trim() : '';
+  const acc = (metaAccount && metaAccount.value) ? metaAccount.value.trim() : '';
+  const asOf = (metaAsOf && metaAsOf.value) ? metaAsOf.value.trim() : '';
+  const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '').trim();
+  const fileNameParts = ['Финрез'];
+  if (fio) fileNameParts.push(safe(fio));
+  if (acc) fileNameParts.push(safe(acc));
+  if (asOf) fileNameParts.push(safe(asOf));
+  if (full) fileNameParts.push(...period);
+  const fileName = fileNameParts.join(' - ') + '.xlsx';
+
+  if (!full) {
+    const selectedPeriod = yearFilter.value;
+    const showDate = value => value.split('-').reverse().join('.');
+    let periodLabel = 'за все доступные годы';
+    if (selectedPosition) periodLabel = 'история выбранного инструмента';
+    else if (selectedPeriod === 'portfolio') periodLabel = 'движение по открытым позициям';
+    else if (/^\d{4}$/.test(selectedPeriod)) periodLabel = 'за ' + selectedPeriod + ' год';
+    else if (selectedPeriod === 'custom') {
+      const start = dateFromInput.value;
+      const end = dateToInput.value;
+      periodLabel = [start && 'с ' + showDate(start), end && 'по ' + showDate(end)].filter(Boolean).join(' ') || periodLabel;
+    }
+    const copyRows = rows => rows.map(row => row.slice());
+    return window.downloadFormattedFinRez({
+      movement: hasFi ? copyRows(movement) : null,
+      dividends: hasDiv ? copyRows(dividendsDataFull) : null,
+      repo: hasRepo ? copyRows(repoDataFull) : null,
+      balances: hasCb ? copyRows(cbData) : null,
+      balanceDate: cbAsOfDate,
+      asOf,
+      periodLabel,
+      tickerFromName: extractTickerFromName,
+      movementColumns: {
+        isin: colIsinIndex,
+        name: colNameIndex,
+        currency: colCurrencyIndex,
+        profit: colProfitIndex,
+        profitKzt: colProfitKztIndex
+      }
+    }, fileName);
+  }
+
+  const wb = XLSX.utils.book_new();
+
+  // 1) Движение
+  if (hasFi) {
+    const wsFi = XLSX.utils.aoa_to_sheet(movement);
+    XLSX.utils.book_append_sheet(wb, wsFi, 'Движение');
+  }
+
+  // 2) Дивиденды
+  if (hasDiv) {
+    const wsDiv = XLSX.utils.aoa_to_sheet(dividendsDataFull);
+    XLSX.utils.book_append_sheet(wb, wsDiv, 'Дивиденды');
+  }
+
+  // 3) РЕПО
+  if (hasRepo) {
+    const wsRepo = XLSX.utils.aoa_to_sheet(repoDataFull);
+    XLSX.utils.book_append_sheet(wb, wsRepo, 'РЕПО');
+  }
+
+  // 4) Остатки ЦБ
+  if (hasCb) {
+    let aoaCb = cbData;
+    if (cbAsOfDate) {
+      aoaCb = [['По состоянию на', cbAsOfDate], ...cbData];
+    }
+    const wsCb = XLSX.utils.aoa_to_sheet(aoaCb);
+    XLSX.utils.book_append_sheet(wb, wsCb, 'Остатки ЦБ');
+  }
+
+  XLSX.writeFile(wb, fileName);
+}
+
+
+        // ===== Year report =====
+        function escapeHtml(val) {
+          const str = val == null ? '' : String(val);
+          return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+
+        function openYearReport() {
+          if (movementBusy || movementFailed || !storageScope) return;
+          if (!lastData || lastData.length <= 1) {
+            alert('Нет данных для отчёта.');
+            return;
+          }
+
+          const filterValue = yearFilter ? yearFilter.value : 'all';
+          if (filterValue === 'portfolio') {
+            alert('Для отчёта выберите конкретный год или период.');
+            return;
+          }
+
+          let selectedYear = null;
+          let yearText = 'Все доступные годы';
+          let dFrom = null;
+          let dTo = null;
+
+          if (filterValue === 'custom') {
+             const dF = dateFromInput.value;
+             const dT = dateToInput.value;
+             if (dF && dT) {
+                 const fmt = (iso) => {
+                     const [y, m, d] = iso.split('-');
+                     return `${d}.${m}.${y}`;
+                 };
+                 yearText = `${fmt(dF)} — ${fmt(dT)}`;
+                 dFrom = new Date(dF);
+                 dTo = new Date(dT);
+                 dTo.setHours(23, 59, 59, 999);
+             } else {
+                 yearText = 'Произвольный период (все даты)';
+             }
+          } else if (filterValue !== 'all') {
+             selectedYear = parseInt(filterValue, 10);
+             yearText = String(selectedYear);
+          }
+
+          function addToTotals(map, ccy, value) {
+            if (!ccy) return;
+            if (value == null || Number.isNaN(value) || value === 0) return;
+            if (!map[ccy]) map[ccy] = 0;
+            map[ccy] += value;
+          }
+
+          function formatMoney(num) {
+            if (num == null || isNaN(num) || num === 0) return '';
+            return Number(num).toFixed(2).replace('.', ',');
+          }
+
+          // Gather metadata from input fields
+          const clientName = metaFio ? metaFio.value : '';
+          const brokerAccount = metaAccount ? metaAccount.value : '';
+
+          // 1. СБОР ДАННЫХ
+          const rows = lastData.slice(1);
+          const salesRows = [];
+          const salesTotalsByCcy = {};
+          let counter = 1;
+          
+
+          rows.forEach(row => {
+            if (colSaleAmountIndex == null || colSaleAmountIndex < 0) return;
+            const saleAmount = parseNumber(row[colSaleAmountIndex]);
+            if (Number.isNaN(saleAmount) || saleAmount === 0) return;
+
+            const dirVal = colDirectionIndex != null ? String(row[colDirectionIndex]).trim().toLowerCase() : '';
+            const isSale = dirVal.includes('перечисление инструментов при продаже');
+            const isRedemption = dirVal.includes('списание инструментов при погашении цб');
+
+            if (!isSale && !isRedemption) return; 
+
+            const dateStr = colDateIndex != null ? row[colDateIndex] : '';
+            const rDate = parseExcelDateStr(dateStr);
+            
+            if (selectedYear != null) {
+                if (!rDate || rDate.getFullYear() !== selectedYear) return;
+            } else if (dFrom && dTo) {
+                if (!rDate || rDate < dFrom || rDate > dTo) return;
+            }
+
+            // Данные строки
+            const name    = colNameIndex      != null ? row[colNameIndex]      : '';
+            const qty     = colQtyIndex       != null ? row[colQtyIndex]       : '';
+            const price   = colPriceIndex     != null ? row[colPriceIndex]     : '';
+            const ccy     = colCurrencyIndex  != null ? row[colCurrencyIndex]  : '';
+            const dir     = colDirectionIndex != null ? row[colDirectionIndex] : '';
+            const market  = colMarketIndex    != null ? row[colMarketIndex]    : '';
+            const type    = colTypeIndex      != null ? row[colTypeIndex]      : '';
+            const isin    = colIsinIndex      != null ? row[colIsinIndex]      : '';
+            const country = colCountryIndex   != null ? row[colCountryIndex]   : '';
+            const cost    = colCostIndex      != null ? row[colCostIndex]      : '';
+            const profit  = colProfitIndex    != null ? row[colProfitIndex]    : '';
+
+            salesRows.push([
+              counter++, dateStr || '', name || '', qty || '', price || '', ccy || '',
+              dir || '', market || '', type || '', isin || '', country || '',
+              cost || '', row[colSaleAmountIndex] || '', profit || ''
+            ]);
+
+            const profitNum = parseNumber(profit);
+            addToTotals(salesTotalsByCcy, String(ccy || '').trim(), profitNum);
+
+          });
+
+          // Дивиденды
+          const dividendsRows = [];
+          const dividendsTotalsByCcy = {};
+          
+          if (dividendsDataFull && dividendsDataFull.length > 1) {
+            const dHeader = dividendsDataFull[0];
+            const findDI = (title) => dHeader.findIndex(c => String(c).trim().toUpperCase() === title.toUpperCase());
+            
+            // Индексы колонок дивидендов
+            const dIdxDate = findDI('ДАТА ТРАНЗАКЦИИ');
+            const dIdxName = findDI('НАИМЕНОВАНИЕ (ТИП)');
+            const dIdxQty  = findDI('КОЛИЧЕСТВО ЦБ');
+            const dIdxCcy  = findDI('КОД ВАЛЮТЫ');
+            const dIdxOpType = findDI('ТИП ОПЕРАЦИИ');
+            const dIdxMarket = findDI('РЫНОК ЦБ');
+            const dIdxAssetType = findDI('ТИП ЦБ');
+            const dIdxIsin = findDI('ISIN ЦБ');
+            const dIdxCountry = findDI('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА');
+            const dIdxAmount = findDI('СУММА В ВАЛЮТЕ');
+
+            let divCounter = 1;
+            for (let i = 1; i < dividendsDataFull.length; i++) {
+              const row = dividendsDataFull[i];
+              if (!row.some(v => String(v).trim() !== '')) continue;
+
+              const dateVal = dIdxDate >= 0 ? row[dIdxDate] : '';
+              const rDate = parseExcelDateStr(dateVal);
+
+              if (selectedYear != null) {
+                  if (!rDate || rDate.getFullYear() !== selectedYear) continue;
+              } else if (dFrom && dTo) {
+                  if (!rDate || rDate < dFrom || rDate > dTo) continue;
+              }
+
+              const ccy = dIdxCcy >= 0 ? row[dIdxCcy] : '';
+              const amountRaw = dIdxAmount >= 0 ? row[dIdxAmount] : '';
+              const amountNum = parseNumber(amountRaw);
+
+              dividendsRows.push([
+                divCounter++,
+                dIdxDate >= 0 ? row[dIdxDate] : '', dIdxName >= 0 ? row[dIdxName] : '',
+                dIdxQty >= 0 ? row[dIdxQty] : '', ccy || '', dIdxOpType >= 0 ? row[dIdxOpType] : '',
+                dIdxMarket >= 0 ? row[dIdxMarket] : '', dIdxAssetType >= 0 ? row[dIdxAssetType] : '',
+                dIdxIsin >= 0 ? row[dIdxIsin] : '', dIdxCountry >= 0 ? row[dIdxCountry] : '',
+                dIdxAmount >= 0 ? row[dIdxAmount] : ''
+              ]);
+              addToTotals(dividendsTotalsByCcy, String(ccy || '').trim(), amountNum);
+            }
+          }
+
+          // РЕПО
+          const repoRows = [];
+          const repoTotalsByCcy = {};
+
+          if (repoDataFull && repoDataFull.length > 1) {
+            const rHeader = repoDataFull[0];
+            const findRI = (title) => rHeader.findIndex(c => String(c).trim().toUpperCase() === title.toUpperCase());
+            
+            const rIdxDate = findRI('ДАТА ТРАНЗАКЦИИ');
+            const rIdxName = findRI('НАИМЕНОВАНИЕ (ТИП)');
+            const rIdxQty  = findRI('КОЛИЧЕСТВО ЦБ');
+            const rIdxCcy  = findRI('КОД ВАЛЮТЫ');
+            const rIdxMarket = findRI('РЫНОК ЦБ');
+            const rIdxOpen = findRI('ОБЪЕМ ОТКРЫТИЯ В ВАЛЮТЕ');
+            const rIdxClose = findRI('ОБЪЕМ ЗАКРЫТИЯ В ВАЛЮТЕ');
+
+            let repoCounter = 1;
+            for (let i = 1; i < repoDataFull.length; i++) {
+              const row = repoDataFull[i];
+              if (!row.some(v => String(v).trim() !== '')) continue;
+
+              const dateVal = rIdxDate >= 0 ? row[rIdxDate] : '';
+              const rDate = parseExcelDateStr(dateVal);
+
+              if (selectedYear != null) {
+                  if (!rDate || rDate.getFullYear() !== selectedYear) continue;
+              } else if (dFrom && dTo) {
+                  if (!rDate || rDate < dFrom || rDate > dTo) continue;
+              }
+
+              const openRaw = rIdxOpen >= 0 ? row[rIdxOpen] : '';
+              const closeRaw = rIdxClose >= 0 ? row[rIdxClose] : '';
+              const openNum = parseNumber(openRaw);
+              const closeNum = parseNumber(closeRaw);
+              
+              let reward = '';
+              let rewardNum = NaN;
+              if (!Number.isNaN(openNum) || !Number.isNaN(closeNum)) {
+                const diff = (Number.isNaN(closeNum) ? 0 : closeNum) - (Number.isNaN(openNum) ? 0 : openNum);
+                rewardNum = diff;
+                reward = diff.toFixed(2).replace('.', ',');
+              }
+              const ccy = rIdxCcy >= 0 ? row[rIdxCcy] : '';
+
+              repoRows.push([
+                repoCounter++, rIdxDate >= 0 ? row[rIdxDate] : '', rIdxName >= 0 ? row[rIdxName] : '',
+                rIdxQty >= 0 ? row[rIdxQty] : '', ccy || '', rIdxMarket >= 0 ? row[rIdxMarket] : '',
+                rIdxOpen >= 0 ? openRaw : '', rIdxClose >= 0 ? closeRaw : '', reward
+              ]);
+              addToTotals(repoTotalsByCcy, String(ccy || '').trim(), rewardNum);
+            }
+          }
+
+          let extendedCbHeader = [];
+          let extendedCbRows = [];
+
+          if (cbData?.length) {
+            const [sourceHeader, ...sourceRows] = cbData;
+            const sourceColumns = sourceHeader.flatMap((header, index) => {
+              const title = normalizeKey(header);
+              const isMarketValuation = /^(СТОИМОСТЬ БУМАГИ НА КОНЕЦ ОТЧ[ЕЁ]ТНОГО ПЕРИОДА|РАЗНИЦА)$/.test(title);
+              const hasData = title || sourceRows.some(row => String(row[index] ?? '').trim() !== '');
+              return !isMarketValuation && hasData ? [index] : [];
+            });
+            extendedCbHeader = sourceColumns.map(index => sourceHeader[index]);
+            extendedCbRows = sourceRows.map(row => sourceColumns.map(index => row[index]));
+            if (extendedCbRows.length && !extendedCbHeader.some(header => normalizeKey(header) === 'СТОИМОСТЬ ПРИОБРЕТЕНИЯ')) {
+              extendedCbHeader.push('Стоимость приобретения');
+              extendedCbRows.forEach(row => row.push('API / HS'));
+            }
+          }
+
+          // 2. ФОРМИРОВАНИЕ СВОДНОЙ ТАБЛИЦЫ
+          // Группируем по категориям
+          const summaryCategories = [
+            { id: '1', title: 'Доход от прироста стоимости активов', totals: salesTotalsByCcy },
+            { id: '2', title: 'Доход в виде дивидендов и вознаграждений', totals: dividendsTotalsByCcy },
+            { id: '3', title: 'Доход по операциям обратного РЕПО', totals: repoTotalsByCcy }
+          ];
+
+          // Собираем все уникальные валюты для сортировки
+          const allCurrenciesSet = new Set();
+          summaryCategories.forEach(cat => {
+             Object.keys(cat.totals).forEach(c => allCurrenciesSet.add(c));
+          });
+          const allCurrencies = Array.from(allCurrenciesSet);
+          const preferredOrder = ['KZT', 'USD', 'EUR', 'RUB'];
+          allCurrencies.sort((a, b) => {
+            const ia = preferredOrder.indexOf(a);
+            const ib = preferredOrder.indexOf(b);
+            if (ia === -1 && ib === -1) return a.localeCompare(b);
+            if (ia === -1) return 1;
+            if (ib === -1) return -1;
+            return ia - ib;
+          });
+
+          const summaryHeaders = ['Категория дохода', 'Валюта', 'Сумма в валюте'];
+          const summaryRows = summaryCategories.flatMap(category =>
+            allCurrencies
+              .filter(currency => category.totals[currency] !== undefined && category.totals[currency] !== 0)
+              .map(currency => [
+                category.id + '. ' + category.title,
+                currency,
+                category.totals[currency]
+              ])
+          );
+          const summaryHtml = `
+            <div class="summary-block">
+              <div class="summary-title">Сводная таблица финансовых результатов</div>
+              <table class="summary-table">
+                <thead><tr>${summaryHeaders.map(header => '<th>' + escapeHtml(header) + '</th>').join('')}</tr></thead>
+                <tbody>${summaryRows.length ? summaryRows.map(([category, currency, amount]) => `
+                  <tr>
+                    <td style="text-align:left;font-weight:600">${escapeHtml(category)}</td>
+                    <td>${escapeHtml(currency)}</td>
+                    <td>${formatMoney(amount)}</td>
+                  </tr>`).join('') : '<tr><td colspan="3">Данные отсутствуют.</td></tr>'}</tbody>
+              </table>
+            </div>`;
+          const exportSummaryData = [summaryHeaders, ...summaryRows];
+
+          // 4. СБОРКА HTML ОТЧЕТА
+          
+          // Заголовки таблиц детализации
+          const headersSales = [
+            '№','Дата транзакции','Наименование','Количество','Цена','Код валюты',
+            'Тип операции','Наименование рынка','Тип актива','ISIN','Код страны регистрации эмитента',
+            'Стоимость приобретения','Стоимость реализации','Прибыль / Убыток'
+          ];
+          const headersDividends = [
+            '№','Дата транзакции','Наименование','Количество','Код валюты','Тип операции',
+            'Наименование рынка','Тип актива','ISIN','Код страны регистрации эмитента','Сумма'
+          ];
+          const headersRepo = [
+            '№','Дата транзакции','Наименование','Количество','Код валюты','Наименование рынка',
+            'Объём открытия','Объём закрытия','Вознаграждение'
+          ];
+
+          // Секция Остатков (HTML)
+          let cbSectionHtml = '';
+          if (extendedCbHeader.length > 0) {
+            cbSectionHtml += `<div class="section"><div class="section-title">Отчет по остаткам ценных бумаг</div><div class="table-wrapper"><table class="data-table"><thead><tr><th colspan="${extendedCbHeader.length}" style="text-align:left;">По состоянию на: ${escapeHtml(cbAsOfDate || '')}</th></tr><tr>`;
+            extendedCbHeader.forEach(h => { cbSectionHtml += `<th>${escapeHtml(h)}</th>`; });
+            cbSectionHtml += `</tr></thead><tbody>`;
+            if (extendedCbRows.length === 0) {
+              cbSectionHtml += `<tr><td colspan="${extendedCbHeader.length}">Данные отсутствуют.</td></tr>`;
+            } else {
+              extendedCbRows.forEach(r => {
+                cbSectionHtml += '<tr>';
+                r.forEach(val => {
+                  const style = val === 'API / HS' ? ' style="color: #CCCCCC;"' : '';
+                  cbSectionHtml += `<td${style}>${escapeHtml(val)}</td>`;
+                });
+                cbSectionHtml += '</tr>';
+              });
+            }
+            cbSectionHtml += `</tbody></table></div></div>`;
+          }
+
+          // JSON для передачи в новое окно (для Excel функции)
+          const reportPayload = {
+              exportSummaryData,
+              headersSales, salesRows,
+              headersDividends, dividendsRows,
+              headersRepo, repoRows,
+              cbHeaderRow: extendedCbHeader,
+              cbRows: extendedCbRows,
+              yearText
+          };
+          const reportDataJson = JSON.stringify(reportPayload).replace(/</g, '\\u003c');
+
+          function buildTableHtml(headers, rows, profitColumn = -1) {
+            let html = '<div class="table-wrapper"><table class="data-table"><thead><tr>';
+            headers.forEach(h => { html += '<th>' + escapeHtml(h) + '</th>'; });
+            html += '</tr></thead><tbody>';
+            if (!rows.length) {
+              html += '<tr><td colspan="' + headers.length + '">Данные отсутствуют.</td></tr>';
+            } else {
+              rows.forEach(r => {
+                html += '<tr>';
+                r.forEach((cell, index) => {
+                  let cellClass = '';
+                  if (index === profitColumn) {
+                    const amount = parseNumber(cell);
+                    if (Number.isFinite(amount) && amount !== 0) {
+                      cellClass = amount < 0 ? ' class="profit-negative"' : ' class="profit-positive"';
+                    }
+                  }
+                  html += '<td' + cellClass + '>' + escapeHtml(cell) + '</td>';
+                });
+                html += '</tr>';
+              });
+            }
+            html += '</tbody></table></div>';
+            return html;
+          }
+
+          // Открытие окна
+          const reportWindow = window.open('', '_blank');
+          if (!reportWindow) {
+            alert('Браузер заблокировал всплывающее окно с отчётом.');
+            return;
+          }
+
+          const htmlContent = `
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Отчет о финансовых результатах</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #f5f7fa; font-size: 12px; }
+    .report { padding: 20px; max-width: 1200px; margin: 0 auto; }
+    
+    h1 { margin: 0 0 2px; font-size: 18px; color: #1e293b; }
+    
+    .subtitle { 
+        font-size: 13px; 
+        margin-bottom: 15px; 
+        color: #94a3b8; 
+        font-style: italic;
+    }
+    
+    .report-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
+    .export-buttons { display: flex; gap: 8px; }
+    .export-buttons button {
+      padding: 6px 12px; font-size: 12px;
+      border-radius: 4px; border: 1px solid #b7c4d6; background: #ffffff; cursor: pointer;
+    }
+    .export-buttons button:hover { background: #f0f4ff; }
+
+    .report-meta {
+        display: flex;
+        flex-direction: column; 
+        gap: 8px;               
+        margin-bottom: 20px;
+        padding-bottom: 15px;
+        border-bottom: 1px solid #e2e8f0;
+    }
+    .meta-item { display: flex; align-items: center; gap: 10px; }
+    .meta-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; width: 140px; }
+    .meta-value {
+        border: 1px solid #cbd5e1; padding: 4px 12px; font-weight: 600;
+        color: #1e293b; background: #fff; border-radius: 4px; min-width: 200px;
+    }
+    
+    .section { margin-top: 20px; page-break-inside: avoid; }
+    .section-title { font-size: 14px; font-weight: 700; margin-bottom: 8px; color: #334155; }
+    
+    .table-wrapper { background: #ffffff; border: 1px solid #e2e8f0; overflow: auto; }
+    .data-table { border-collapse: collapse; width: 100%; font-size: 11px; }
+    .data-table th, .data-table td {
+      border: 1px solid #cbd5e1; padding: 5px; text-align: center; vertical-align: middle;
+    }
+    .data-table th { background: #f1f5f9; font-weight: 600; color: #475569; }
+    .data-table td.profit-negative { background: #fee2e2; color: #991b1b; font-weight: 600; }
+    .data-table td.profit-positive { background: #dcfce7; color: #166534; font-weight: 600; }
+
+    .summary-block { background: #fff; border: 1px solid #cbd5e1; padding: 10px; margin-bottom: 20px; page-break-inside: avoid; }
+    .summary-title { font-size: 14px; font-weight: 700; margin-bottom: 10px; text-align: center; }
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .summary-table th, .summary-table td { 
+        border: 1px solid #94a3b8; padding: 6px 8px; text-align: center; 
+    }
+    .summary-table th { background: #f8fafc; font-weight: bold; }
+
+    .detail-header {
+      margin-top: 25px; margin-bottom: 10px; padding: 8px; font-size: 15px; font-weight: 700;
+      border-bottom: 2px solid #2563eb; color: #1e3a8a;
+    }
+
+    /* === СТИЛИ ДЛЯ ПЕЧАТИ (PDF) === */
+    @media print {
+        @page { size: A4 landscape; margin: 5mm; }
+        
+        body { 
+            background: white; 
+            -webkit-print-color-adjust: exact; 
+            print-color-adjust: exact;
+        }
+
+        .report { 
+            max-width: none !important; 
+            width: 100% !important; 
+            padding: 0 !important; 
+            margin: 0 !important; 
+        }
+
+        .export-buttons { display: none !important; }
+
+        /* Главное исправление: убираем прокрутку, разрешаем таблице растягиваться */
+        .table-wrapper { 
+            overflow: visible !important; 
+            border: none !important; 
+            display: block !important;
+        }
+
+        .data-table { font-size: 9px !important; }
+        .data-table th, .data-table td { 
+            padding: 2px 4px !important; 
+            white-space: normal !important; 
+            word-wrap: break-word !important;
+        }
+
+        .meta-value { border: none; padding: 0; }
+        .report-header { margin-bottom: 10px; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>
+</head>
+<body>
+  <div class="report">
+    <div class="report-header">
+      <div>
+        <h1>Отчет о финансовых результатах</h1>
+        <div class="subtitle">(отчет для клиентов, без учета налогов)</div>
+      </div>
+      <div class="export-buttons">
+        <button type="button" onclick="exportReportToExcel()">Выгрузить Excel</button>
+        <button type="button" onclick="exportReportToPdf()">Выгрузить PDF</button>
+      </div>
+    </div>
+
+    <div class="report-meta">
+       <div class="meta-item">
+          <span class="meta-label">КЛИЕНТ</span>
+          <span class="meta-value">${escapeHtml(clientName)}</span>
+       </div>
+       <div class="meta-item">
+          <span class="meta-label">БРОКЕРСКИЙ СЧЕТ</span>
+          <span class="meta-value">${escapeHtml(brokerAccount)}</span>
+       </div>
+       <div class="meta-item">
+          <span class="meta-label">Период:</span>
+          <span class="meta-value">${escapeHtml(yearText)}</span>
+       </div>
+    </div>
+
+    ${summaryHtml}
+    
+    ${cbSectionHtml}
+
+    <div class="detail-header">Детализация по инструментам</div>
+
+    <div class="section">
+      <div class="section-title">1. Доход от прироста стоимости активов</div>
+      ${buildTableHtml(headersSales, salesRows, headersSales.indexOf('Прибыль / Убыток'))}
+    </div>
+
+    <div class="section">
+      <div class="section-title">2. Доход в виде дивидендов и вознаграждений</div>
+      ${buildTableHtml(headersDividends, dividendsRows)}
+    </div>
+
+    <div class="section">
+      <div class="section-title">3. Доход по операциям обратного РЕПО</div>
+      ${buildTableHtml(headersRepo, repoRows)}
+    </div>
+  </div>
+  <script>
+    const R = ${reportDataJson};
+
+    function exportReportToExcel() {
+      if (typeof XLSX === 'undefined') { alert('Библиотека XLSX не загружена.'); return; }
+      const wb = XLSX.utils.book_new();
+
+      if (R.exportSummaryData && R.exportSummaryData.length) {
+         const wsSummary = XLSX.utils.aoa_to_sheet(R.exportSummaryData);
+         wsSummary['!cols'] = [{wch: 48}, {wch: 10}, {wch: 20}];
+         XLSX.utils.book_append_sheet(wb, wsSummary, 'Сводка');
+      }
+      if (R.cbHeaderRow && R.cbHeaderRow.length) {
+        const cbAoA = [R.cbHeaderRow, ...(R.cbRows || [])];
+        const wsCb = XLSX.utils.aoa_to_sheet(cbAoA);
+        XLSX.utils.book_append_sheet(wb, wsCb, 'Остатки ЦБ');
+      }
+      if (R.headersSales && R.headersSales.length) {
+        const salesAoA = [R.headersSales, ...(R.salesRows || [])];
+        const wsSales = XLSX.utils.aoa_to_sheet(salesAoA);
+        XLSX.utils.book_append_sheet(wb, wsSales, 'Прирост стоимости');
+      }
+      if (R.headersDividends && R.headersDividends.length) {
+        const divAoA = [R.headersDividends, ...(R.dividendsRows || [])];
+        const wsDiv = XLSX.utils.aoa_to_sheet(divAoA);
+        XLSX.utils.book_append_sheet(wb, wsDiv, 'Дивиденды');
+      }
+      if (R.headersRepo && R.headersRepo.length) {
+        const repoAoA = [R.headersRepo, ...(R.repoRows || [])];
+        const wsRepo = XLSX.utils.aoa_to_sheet(repoAoA);
+        XLSX.utils.book_append_sheet(wb, wsRepo, 'РЕПО');
+      }
+      const fileName = 'Отчёт по финрезу ' + (R.yearText || '') + '.xlsx';
+      XLSX.writeFile(wb, fileName);
+    }
+
+    function exportReportToPdf() {
+      window.print();
+    }
+  <\/script>
+</body>
+</html>`;
+
+          reportWindow.document.open();
+          reportWindow.document.write(htmlContent);
+          reportWindow.document.close();
+        }
+
+        if (yearReportBtn) yearReportBtn.addEventListener('click', openYearReport);
+
+        switchTab('fi');
+        updateButtonsState();
+        updateNavStats();
+        setSourceMode(null);
+        resetMeta();
+        restoreLoadedReport();
+
+      })();
+    });
+</script>
+</body>
+</html>
