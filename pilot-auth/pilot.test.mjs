@@ -10,6 +10,9 @@ const origin = 'https://fin-rez.example';
 function setup() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  const activitySchema = fs.readFileSync(new URL('./admin-schema.sql', import.meta.url), 'utf8');
+  sqlite.exec(activitySchema);
+  sqlite.exec(activitySchema);
   const DB = {
     prepare(sql) {
       return { bind(...args) {
@@ -124,6 +127,52 @@ test('admin metrics contain aggregate counts with neither email nor passwords', 
   const content = await (await req('/api/admin/metrics', { cookie: active })).json();
   assert(content.some(row => row.event === 'calculation_succeeded' && row.count === 1));
   assert(content.every(row => Object.keys(row).sort().join(',') === 'count,day,event'));
+});
+
+test('activity panel is visible only to the owner and records successful sign-ins', async () => {
+  const { req, advance } = setup();
+  assert.equal((await req('/admin')).headers.get('Location'), '/login');
+  assert.equal((await req('/api/admin/online')).status, 401);
+  assert.equal((await req('/api/presence', { form: {} })).status, 401);
+  const member = await register(req, email, original);
+  assert.equal((await req('/admin', { cookie: member })).status, 403);
+  assert.equal((await req('/admin/', { cookie: member })).status, 403);
+  assert.equal((await req('/api/admin/online', { cookie: member })).status, 403);
+  assert.match(await (await req('/session.js', { cookie: member })).text(), /\)\(false\);/);
+  await req('/auth/login', { form: { email, password: 'IncorrectPassword' } });
+  assert.equal((await req('/api/presence', { form: {}, cookie: member })).status, 204);
+  advance(35);
+  const owner = await register(req, 'admin@example.test', original);
+  assert.match(await (await req('/session.js', { cookie: owner })).text(), /\)\(true\);/);
+  const dashboard = await req('/admin', { cookie: owner });
+  assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.headers.get('Cache-Control'), 'private, no-store');
+  const sections = (await dashboard.text()).split('<section');
+  assert.match(sections[1], /member@example\.test/);
+  assert.match(sections[2], /member@example\.test/);
+  assert.equal(sections[3].match(/member@example\.test/g).length, 1);
+  assert.doesNotMatch(sections.join(''), new RegExp(original));
+});
+
+test('presence deduplicates active sessions and expires after two minutes or logout', async () => {
+  const { req, advance } = setup();
+  const owner = await register(req, 'admin@example.test', original);
+  const first = await register(req, email, original);
+  const second = cookieOf(await req('/auth/login', { form: { email, password: original } }));
+  const mark = cookie => req('/api/presence', { form: {}, cookie });
+  const online = async () => (await (await req('/api/admin/online', { cookie: owner })).json()).users;
+  await mark(first);
+  await mark(second);
+  assert.equal((await online()).length, 1);
+  await req('/auth/logout', { form: {}, cookie: second });
+  assert.deepEqual((await online()).map(user => user.email), [email]);
+  advance(120);
+  assert.deepEqual(await online(), []);
+  await mark(first);
+  assert.deepEqual((await online()).map(user => user.email), [email]);
+  await req('/auth/logout', { form: {}, cookie: first });
+  assert.deepEqual(await online(), []);
+  assert.equal((await mark(first)).status, 401);
 });
 
 test('Supabase adapter uses separate registration and recovery code routes', async () => {

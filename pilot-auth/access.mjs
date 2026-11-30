@@ -59,11 +59,12 @@ export function createAccessHandler({ origin, getSession, auth, assets, api, das
     const token = readSessionCookie(request);
     const session = token ? await getSession(token) : null;
     const isApi = path.startsWith('/api/') || path.startsWith('/auth/');
+    const isAdminPage = path === '/admin' || path === '/admin/';
     if (!session?.verifiedEmail || session.stage !== 'active') {
       if (isApi || path === '/metrics' || (method !== 'GET' && method !== 'HEAD')) return reject(401);
       return protect(new Response(null, { status: 303, headers: { Location: '/login' } }));
     }
-    if (path === '/metrics' || path.startsWith('/api/admin/')) {
+    if (isAdminPage || path === '/metrics' || path.startsWith('/api/admin/')) {
       if (session.role !== 'admin') return reject(403);
       return protect(await dashboard(request, session));
     }

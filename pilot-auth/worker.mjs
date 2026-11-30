@@ -5,6 +5,7 @@ import { recordMetric } from './metrics.mjs';
 import { calculateFixture, renderMetrics, renderPilot } from './pilot-page.mjs';
 import { handleFifo } from './fifo.mjs';
 import { createGitHubAssets } from './github-assets.mjs';
+import { loadActivity, loadOnline, renderActivityScript, renderAdminPage } from './admin.mjs';
 
 const otpDuration = 10 * 60;
 const passwordDuration = 5 * 60;
@@ -33,10 +34,17 @@ function normalizeEmail(value) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
 }
 
+function providerDate(value) {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isFinite(time) ? Math.floor(time / 1000) : null;
+}
+
 export function createPilot(env, identity, clock = () => Math.floor(Date.now() / 1000)) {
   if (!env.DB || !env.ORIGIN || !env.RATE_KEY || env.RATE_KEY.length < 32) throw new Error('Incomplete pilot configuration');
   const db = env.DB;
   const prepare = (sql, ...args) => db.prepare(sql).bind(...args);
+  const rememberAccount = (userId, time) => prepare(`INSERT INTO account_activity(user_id, registered_at)
+    VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING`, userId, time);
 
   async function getSession(token) {
     if (!token) return null;
@@ -44,17 +52,14 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
       LEFT JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?`, await digest(token), clock()).first();
   }
 
-  async function nextSession(state, duration, previous) {
+  async function nextSession(state, duration, previous, extra = []) {
     const token = crypto.randomUUID() + crypto.randomUUID();
     const bindings = [await digest(token), state.stage, clock() + duration, state.userId ?? null,
       state.email ?? null, state.purpose ?? null, state.providerToken ?? null];
     const add = prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?)', ...bindings);
-    if (previous) {
-      const remove = prepare('DELETE FROM sessions WHERE token_hash = ?', await digest(previous));
-      await db.batch([remove, add]);
-    } else {
-      await add.run();
-    }
+    const statements = previous ? [prepare('DELETE FROM sessions WHERE token_hash = ?', await digest(previous)), add] : [add];
+    if (previous || extra.length) await db.batch([...statements, ...extra]);
+    else await add.run();
     return sessionSetCookie(token, duration);
   }
 
@@ -129,10 +134,13 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
     const updated = await identity.setPassword(pending.provider_token, password);
     if (updated.data?.id !== pending.user_id) return page(pending.purpose, 'passwordFailed', expiredCookie);
     // Invalidate any outstanding sessions for this account after enrollment or recovery.
-    await db.batch([
+    const enrollment = [
       prepare('INSERT INTO users VALUES (?, ?) ON CONFLICT(id) DO NOTHING', pending.user_id, pending.email),
       prepare('DELETE FROM sessions WHERE user_id = ? OR email = ?', pending.user_id, pending.email)
-    ]);
+    ];
+    const registeredAt = providerDate(updated.data.created_at) ?? (pending.purpose === 'register' ? clock() : null);
+    if (registeredAt !== null) enrollment.push(rememberAccount(pending.user_id, registeredAt));
+    await db.batch(enrollment);
     await count(pending.purpose === 'register' ? 'registration_completed' : 'password_reset_completed');
     return redirect('/login', expiredCookie);
   }
@@ -144,7 +152,10 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
     const user = login.data?.user;
     const account = await prepare('SELECT id FROM users WHERE email = ?', email).first();
     if (!account || user?.id !== account.id || !user.email_confirmed_at) return page('login', 'invalidLogin');
-    const cookie = await nextSession({ stage: 'active', userId: user.id }, signInDuration, token);
+    const loginEvents = [prepare('INSERT INTO login_events(user_id, signed_in_at) VALUES (?, ?)', user.id, clock())];
+    const registeredAt = providerDate(user.created_at);
+    if (registeredAt !== null) loginEvents.push(rememberAccount(user.id, registeredAt));
+    const cookie = await nextSession({ stage: 'active', userId: user.id }, signInDuration, token, loginEvents);
     await count('login_succeeded');
     return redirect('/', cookie);
   }
@@ -180,10 +191,21 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
       const url = new URL(request.url);
       if (url.pathname === '/session.js') {
         const key = await digest([env.RATE_KEY, 'report-storage', session.userId].join('\n'));
-        const body = `window.finRezStorageKey = ${JSON.stringify(key)};`;
+        const body = `window.finRezStorageKey = ${JSON.stringify(key)};\n${renderActivityScript(session.role === 'admin')}`;
         return new Response(request.method === 'HEAD' ? null : body, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
       }
-      if (env.ASSETS) return env.ASSETS.fetch(request);
+      if (url.pathname === '/presence.js') {
+        return new Response(request.method === 'HEAD' ? null : renderActivityScript(false), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
+      }
+      if (env.ASSETS) {
+        const response = await env.ASSETS.fetch(request);
+        if (request.method === 'GET' && response.ok && ['/tax-report.html', '/tax-report'].includes(url.pathname) && typeof HTMLRewriter === 'function') {
+          return new HTMLRewriter().on('head', {
+            element(head) { head.append('<script src="/presence.js" defer></script>', { html: true }); }
+          }).transform(response);
+        }
+        return response;
+      }
       return url.pathname === '/' ? renderPilot(null, session.role === 'admin') : new Response(null, { status: 404 });
     },
     async api(request, session) {
@@ -195,6 +217,14 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
       if (path === '/api/fifo' && request.method === 'POST') {
         return handleFifo(request);
       }
+      if (path === '/api/presence' && request.method === 'POST') {
+        const now = clock();
+        await prepare(`INSERT INTO session_presence(session_hash, last_seen_at)
+          SELECT token_hash, ? FROM sessions WHERE token_hash = ? AND expires_at > ? AND stage = 'active'
+          ON CONFLICT(session_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at
+          WHERE session_presence.last_seen_at <= excluded.last_seen_at - 50`, now, session.tokenHash, now).run();
+        return new Response(null, { status: 204 });
+      }
       if (path === '/api/calculate' && request.method === 'POST') {
         const result = calculateFixture();
         await count('calculation_succeeded');
@@ -204,9 +234,12 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
     },
     async dashboard(request) {
       if (request.method !== 'GET') return new Response(null, { status: 405 });
+      const url = new URL(request.url);
+      const path = url.pathname;
+      if (path === '/admin' || path === '/admin/') return renderAdminPage(await loadActivity(prepare, url, clock()), url);
+      if (path === '/api/admin/online') return Response.json(await loadOnline(prepare, clock()));
       const metrics = await prepare(`SELECT day, event, count FROM daily_metrics
         WHERE day >= date('now', '-30 days') ORDER BY day DESC, event`).all();
-      const path = new URL(request.url).pathname;
       if (path === '/metrics') return renderMetrics(metrics.results);
       if (path === '/api/admin/metrics') return Response.json(metrics.results);
       return new Response(null, { status: 404 });
