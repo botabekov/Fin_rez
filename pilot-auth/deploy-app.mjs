@@ -867,7 +867,7 @@ export default {
       const settings = {
         DB: env.DB, ORIGIN: env.ORIGIN, ADMIN_EMAIL: env.ADMIN_EMAIL,
         RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0',
-        ASSETS: env.ASSETS ?? createGitHubAssets("4ee83fe9e8a385e9ec00a6ce9d1ec8cddfb5058b")
+        ASSETS: env.ASSETS ?? createGitHubAssets("19f5869497e6abc22fa6f9666d0c81630580b93d")
       };
       return await createPilot(settings, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
     } catch {
