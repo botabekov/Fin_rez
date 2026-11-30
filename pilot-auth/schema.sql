@@ -28,3 +28,8 @@ CREATE TABLE IF NOT EXISTS daily_metrics (
   count INTEGER NOT NULL,
   PRIMARY KEY(day, event)
 );
+
+CREATE TABLE IF NOT EXISTS pilot_config (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);

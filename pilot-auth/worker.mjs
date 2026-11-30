@@ -79,6 +79,7 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
   }
 
   async function startOtp(email, purpose, token, ip) {
+    if (env.PILOT_MAIL_READY === '0') return page(purpose, 'mailPending');
     if (!email) return page(purpose);
     if (!await limit('otp-ip', ip, 600, 8) || !await limit('otp-email', email, 60, 1)
       || !await limit('otp-global', 'all', 86400, 120)) return page(purpose, 'rateLimit');
@@ -203,7 +204,12 @@ export function createPilot(env, identity, clock = () => Math.floor(Date.now() /
 export default {
   async fetch(request, env) {
     try {
-      return await createPilot(env, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
+      const rateKey = env.RATE_KEY || (await env.DB.prepare("SELECT value FROM pilot_config WHERE name = 'rate_key'").first())?.value;
+      const settings = {
+        DB: env.DB, ORIGIN: env.ORIGIN, ADMIN_EMAIL: env.ADMIN_EMAIL,
+        RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0'
+      };
+      return await createPilot(settings, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
     } catch {
       return new Response('Пилот временно недоступен.', { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
