@@ -212,6 +212,7 @@
         skipped.amount++;
         return;
       }
+      if (sections === profit && currency === 'KZT' && value === 0) return;
       const name = String(row[columns.name] ?? '').trim();
       const ticker = options.tickerFromName(name);
       let title = currency;
@@ -225,9 +226,12 @@
       const sectionKey = JSON.stringify([title, currency]);
       if (!sections.has(sectionKey)) sections.set(sectionKey, { title, currency, instruments: new Map() });
       const instruments = sections.get(sectionKey).instruments;
-      const key = JSON.stringify([isin, normalizeCode(ticker || (!isin && name))]);
+      const tickerKey = sections === dividends && isin ? '' : normalizeCode(ticker || (isin ? '' : name));
+      const key = JSON.stringify([isin, tickerKey]);
       if (!instruments.has(key)) instruments.set(key, { ticker, isin, entries: [] });
-      instruments.get(key).entries.push({ value, reference: "'" + sheetName + "'!" + address });
+      const instrument = instruments.get(key);
+      if (!instrument.ticker) instrument.ticker = ticker;
+      instrument.entries.push({ value, reference: "'" + sheetName + "'!" + address });
     }
 
     const movementColumns = { ...options.movementColumns, amount: options.movementColumns.profit };
