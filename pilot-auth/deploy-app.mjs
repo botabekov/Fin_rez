@@ -598,7 +598,7 @@ function startActivityClient(canManage) {
     }
   }
   function start() {
-    const toolbar = document.querySelector('.toolbar .toolbar-group:nth-child(2)');
+    const toolbar = document.getElementById('profile-actions') ?? document.querySelector('.toolbar .toolbar-group:nth-child(2)');
     if (canManage && toolbar) {
       const link = document.createElement('a');
       link.href = '/admin';
@@ -867,7 +867,7 @@ export default {
       const settings = {
         DB: env.DB, ORIGIN: env.ORIGIN, ADMIN_EMAIL: env.ADMIN_EMAIL,
         RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0',
-        ASSETS: env.ASSETS ?? createGitHubAssets("a0721daf7f09735f3ec56ff93cf08f05e7b9ad70")
+        ASSETS: env.ASSETS ?? createGitHubAssets("5d1916b5ffb358aa397a2eedfbef780fadf68a87")
       };
       return await createPilot(settings, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
     } catch {
