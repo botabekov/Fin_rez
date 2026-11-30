@@ -3919,13 +3919,21 @@ function attachLongPressEdit(table){
           const selectedPeriod = yearFilter.value;
           const showDate = value => value.split('-').reverse().join('.');
           let periodLabel = 'за все доступные годы';
-          if (selectedPosition) periodLabel = 'история выбранного инструмента';
-          else if (selectedPeriod === 'portfolio') periodLabel = 'движение по открытым позициям';
-          else if (/^\d{4}$/.test(selectedPeriod)) periodLabel = 'за ' + selectedPeriod + ' год';
-          else if (selectedPeriod === 'custom') {
-            const start = dateFromInput.value;
-            const end = dateToInput.value;
-            periodLabel = [start && 'с ' + showDate(start), end && 'по ' + showDate(end)].filter(Boolean).join(' ') || periodLabel;
+          const summaryScope = {};
+          if (selectedPosition) {
+            periodLabel = 'история выбранного инструмента';
+            summaryScope.isins = [selectedPosition.isin];
+          } else if (selectedPeriod === 'portfolio') {
+            periodLabel = 'движение по открытым позициям';
+            summaryScope.isins = movement?.slice(1).map(row => row[colIsinIndex]) ?? [];
+          } else if (/^\d{4}$/.test(selectedPeriod)) {
+            periodLabel = 'за ' + selectedPeriod + ' год';
+            summaryScope.from = selectedPeriod + '-01-01';
+            summaryScope.to = selectedPeriod + '-12-31';
+          } else if (selectedPeriod === 'custom') {
+            summaryScope.from = dateFromInput.value;
+            summaryScope.to = dateToInput.value;
+            periodLabel = [summaryScope.from && 'с ' + showDate(summaryScope.from), summaryScope.to && 'по ' + showDate(summaryScope.to)].filter(Boolean).join(' ') || periodLabel;
           }
           const copyRows = rows => rows.map(row => row.slice());
           return window.downloadFormattedFinRez({
@@ -3936,11 +3944,14 @@ function attachLongPressEdit(table){
             balanceDate: cbAsOfDate,
             asOf,
             periodLabel,
+            summaryScope,
             tickerFromName: extractTickerFromName,
             movementColumns: {
               isin: colIsinIndex,
               name: colNameIndex,
               currency: colCurrencyIndex,
+              date: colDateIndex,
+              type: colTypeIndex,
               profit: colProfitIndex,
               profitKzt: colProfitKztIndex
             }
