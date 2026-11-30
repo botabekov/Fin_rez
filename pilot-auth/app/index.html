@@ -951,19 +951,6 @@
   <h3>Правки текущего отчёта</h3><ol id="change-list"></ol>
   <form method="dialog"><button class="btn">Закрыть</button></form>
 </dialog>
-<dialog id="four-dialog" aria-labelledby="four-title" style="width:min(460px, 92vw); border:1px solid #cbd5e1; border-radius:8px">
-  <form id="four-form">
-    <h2 id="four-title">Выгрузить 4 формы</h2>
-    <p id="four-account"></p>
-    <p>В Excel попадут все строки загруженных форм с текущими правками.</p>
-    <p><label>Начало периода <input id="four-start" type="date" required></label></p>
-    <p><label>Конец периода <input id="four-end" type="date" required></label></p>
-    <p><label><input id="four-confirm" type="checkbox" required> Подтверждаю, что формы относятся к одному счёту и периоду, а остатки ЦБ сформированы на конец периода.</label></p>
-    <p id="four-status" role="status"></p>
-    <button class="btn btn-primary">Скачать Excel</button>
-    <button class="btn" id="four-cancel" type="button">Отмена</button>
-  </form>
-</dialog>
 <div class="app">
   <div class="toolbar">
     <div class="toolbar-group">
@@ -981,7 +968,6 @@
       <button title="Очистить загруженные и сохранённые данные" class="btn btn-danger" id="reset-btn" type="button" disabled>Сброс</button>
       <button class="btn btn-success" id="export-btn" type="button" disabled>Экспорт</button>
       <button class="btn" id="project-btn" type="button">История и версии</button>
-      <button class="btn btn-success" id="four-btn" type="button" disabled>Выгрузить 4 формы</button>
       <form action="/auth/logout" method="post" style="display:inline-flex;margin:0">
         <button class="btn" type="submit">Выйти</button>
       </form>
@@ -1823,7 +1809,6 @@ window.addEventListener('keydown', (e) => {
           }
 
           resetBtn.disabled    = !hasFile && !fullData; 
-          document.getElementById('four-btn').disabled = !fullData || movementBusy || movementFailed;
           exportBtn.disabled   = !hasData || movementBusy || movementFailed;                   
           updateYearReportButtonState();
         }
@@ -3742,22 +3727,6 @@ function attachLongPressEdit(table){
 
         const projectElement = id => document.getElementById(id);
         const versionsKey = `fin-rez:${storageScope}:report-versions:v1`;
-        const forms = () => [
-          ['Движение', fullData, colDateIndex],
-          ['Дивиденды', dividendsDataFull, transactionDateColumn(dividendsDataFull)],
-          ['РЕПО', repoDataFull, transactionDateColumn(repoDataFull)],
-          ['Остатки ЦБ', cbData, -1]
-        ];
-
-        function transactionDateColumn(table) {
-          return table?.[0]?.findIndex(value => normalizeKey(value) === 'ДАТА ТРАНЗАКЦИИ') ?? -1;
-        }
-
-        function reportDate(value) {
-          const parts = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(value ?? '').trim());
-          if (!parts) return '';
-          return [parts[3], parts[2].padStart(2, '0'), parts[1].padStart(2, '0')].join('-');
-        }
 
         function addReportChange(row, column, before, after, restored = false) {
           if (String(before ?? '') === String(after ?? '')) return;
@@ -3913,49 +3882,10 @@ function attachLongPressEdit(table){
           }
         });
 
-        projectElement('four-btn').addEventListener('click', () => {
-          projectElement('four-form').reset();
-          const account = metaAccount.value.trim();
-          projectElement('four-account').textContent = account ? 'Брокерский счёт ' + account : 'Номер брокерского счёта не распознан.';
-          const missing = forms().filter(([, rows]) => !rows?.length).map(([name]) => name);
-          projectElement('four-status').textContent = missing.length ? 'Загрузите формы: ' + missing.join(', ') : '';
-          projectElement('four-form').querySelector('button[type="submit"], button:not([type])').disabled = !!missing.length;
-          projectElement('four-dialog').showModal();
-        });
-        projectElement('four-cancel').addEventListener('click', () => projectElement('four-dialog').close());
-        projectElement('four-form').addEventListener('submit', event => {
-          event.preventDefault();
-          const start = projectElement('four-start').value;
-          const end = projectElement('four-end').value;
-          const status = projectElement('four-status');
-          const account = metaAccount.value.trim();
-          const mismatch = Object.values(reportSources).some(source => account && typeof source?.account === 'string' && source.account.trim() && source.account.trim() !== account);
-          const balanceDate = reportDate(cbAsOfDate);
-          const tables = forms();
-          const outside = tables.find(([, rows, column]) => column >= 0 && rows?.slice(1).some(row => {
-            const date = reportDate(row[column]);
-            return date && (date < start || date > end);
-          }));
-          if (start > end) status.textContent = 'Дата начала позже даты окончания.';
-          else if (mismatch) status.textContent = 'Номера брокерских счетов в загруженных формах различаются.';
-          else if (balanceDate && balanceDate !== end) status.textContent = 'Остатки ЦБ сформированы на ' + cbAsOfDate + '. Укажите эту дату окончания или загрузите нужные остатки.';
-          else if (outside) status.textContent = 'В форме «' + outside[0] + '» есть операции за пределами указанного периода.';
-          else if (tables.some(([, rows]) => !rows?.length)) status.textContent = 'Для выгрузки нужны все четыре формы.';
-          else {
-            try {
-              exportReportWorkbook(true, [start, end]);
-              projectElement('four-dialog').close();
-            } catch (error) {
-              console.error(error);
-              status.textContent = 'Не удалось сформировать Excel.';
-            }
-          }
-        });
-
         exportBtn.addEventListener('click', async () => {
           exportBtn.disabled = true;
           try {
-            await exportReportWorkbook(false);
+            await exportReportWorkbook();
           } catch (error) {
             console.error(error);
             alert('Не удалось сформировать оформленный Excel. Попробуйте ещё раз.');
@@ -3963,94 +3893,59 @@ function attachLongPressEdit(table){
             updateButtonsState();
           }
         });
-        function exportReportWorkbook(full, period = []) {
-  if (movementBusy || movementFailed || !storageScope) throw new Error('Дождитесь успешного расчёта FIFO.');
-  const movement = full ? fullData : lastData;
-  const hasFi = movement && movement.length > (full ? 0 : 1);
-  const hasDiv = dividendsDataFull && dividendsDataFull.length > (full ? 0 : 1);
-  const hasRepo = !!repoDataFull?.length;
-  const hasCb = cbData && cbData.length > (full ? 0 : 1);
+        function exportReportWorkbook() {
+          if (movementBusy || movementFailed || !storageScope) throw new Error('Дождитесь успешного расчёта FIFO.');
+          const movement = lastData;
+          const hasFi = movement && movement.length > 1;
+          const hasDiv = dividendsDataFull && dividendsDataFull.length > 1;
+          const hasRepo = !!repoDataFull?.length;
+          const hasCb = cbData && cbData.length > 1;
 
-  if (!hasFi && !hasDiv && !hasRepo && !hasCb) {
-    alert('Нет данных для выгрузки.');
-    return;
-  }
+          if (!hasFi && !hasDiv && !hasRepo && !hasCb) {
+            alert('Нет данных для выгрузки.');
+            return;
+          }
 
-  const fio = (metaFio && metaFio.value) ? metaFio.value.trim() : '';
-  const acc = (metaAccount && metaAccount.value) ? metaAccount.value.trim() : '';
-  const asOf = (metaAsOf && metaAsOf.value) ? metaAsOf.value.trim() : '';
-  const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '').trim();
-  const fileNameParts = ['Финрез'];
-  if (fio) fileNameParts.push(safe(fio));
-  if (acc) fileNameParts.push(safe(acc));
-  if (asOf) fileNameParts.push(safe(asOf));
-  if (full) fileNameParts.push(...period);
-  const fileName = fileNameParts.join(' - ') + '.xlsx';
+          const fio = (metaFio && metaFio.value) ? metaFio.value.trim() : '';
+          const acc = (metaAccount && metaAccount.value) ? metaAccount.value.trim() : '';
+          const asOf = (metaAsOf && metaAsOf.value) ? metaAsOf.value.trim() : '';
+          const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '').trim();
+          const fileNameParts = ['Финрез'];
+          if (fio) fileNameParts.push(safe(fio));
+          if (acc) fileNameParts.push(safe(acc));
+          if (asOf) fileNameParts.push(safe(asOf));
+          const fileName = fileNameParts.join(' - ') + '.xlsx';
 
-  if (!full) {
-    const selectedPeriod = yearFilter.value;
-    const showDate = value => value.split('-').reverse().join('.');
-    let periodLabel = 'за все доступные годы';
-    if (selectedPosition) periodLabel = 'история выбранного инструмента';
-    else if (selectedPeriod === 'portfolio') periodLabel = 'движение по открытым позициям';
-    else if (/^\d{4}$/.test(selectedPeriod)) periodLabel = 'за ' + selectedPeriod + ' год';
-    else if (selectedPeriod === 'custom') {
-      const start = dateFromInput.value;
-      const end = dateToInput.value;
-      periodLabel = [start && 'с ' + showDate(start), end && 'по ' + showDate(end)].filter(Boolean).join(' ') || periodLabel;
-    }
-    const copyRows = rows => rows.map(row => row.slice());
-    return window.downloadFormattedFinRez({
-      movement: hasFi ? copyRows(movement) : null,
-      dividends: hasDiv ? copyRows(dividendsDataFull) : null,
-      repo: hasRepo ? copyRows(repoDataFull) : null,
-      balances: hasCb ? copyRows(cbData) : null,
-      balanceDate: cbAsOfDate,
-      asOf,
-      periodLabel,
-      tickerFromName: extractTickerFromName,
-      movementColumns: {
-        isin: colIsinIndex,
-        name: colNameIndex,
-        currency: colCurrencyIndex,
-        profit: colProfitIndex,
-        profitKzt: colProfitKztIndex
-      }
-    }, fileName);
-  }
-
-  const wb = XLSX.utils.book_new();
-
-  // 1) Движение
-  if (hasFi) {
-    const wsFi = XLSX.utils.aoa_to_sheet(movement);
-    XLSX.utils.book_append_sheet(wb, wsFi, 'Движение');
-  }
-
-  // 2) Дивиденды
-  if (hasDiv) {
-    const wsDiv = XLSX.utils.aoa_to_sheet(dividendsDataFull);
-    XLSX.utils.book_append_sheet(wb, wsDiv, 'Дивиденды');
-  }
-
-  // 3) РЕПО
-  if (hasRepo) {
-    const wsRepo = XLSX.utils.aoa_to_sheet(repoDataFull);
-    XLSX.utils.book_append_sheet(wb, wsRepo, 'РЕПО');
-  }
-
-  // 4) Остатки ЦБ
-  if (hasCb) {
-    let aoaCb = cbData;
-    if (cbAsOfDate) {
-      aoaCb = [['По состоянию на', cbAsOfDate], ...cbData];
-    }
-    const wsCb = XLSX.utils.aoa_to_sheet(aoaCb);
-    XLSX.utils.book_append_sheet(wb, wsCb, 'Остатки ЦБ');
-  }
-
-  XLSX.writeFile(wb, fileName);
-}
+          const selectedPeriod = yearFilter.value;
+          const showDate = value => value.split('-').reverse().join('.');
+          let periodLabel = 'за все доступные годы';
+          if (selectedPosition) periodLabel = 'история выбранного инструмента';
+          else if (selectedPeriod === 'portfolio') periodLabel = 'движение по открытым позициям';
+          else if (/^\d{4}$/.test(selectedPeriod)) periodLabel = 'за ' + selectedPeriod + ' год';
+          else if (selectedPeriod === 'custom') {
+            const start = dateFromInput.value;
+            const end = dateToInput.value;
+            periodLabel = [start && 'с ' + showDate(start), end && 'по ' + showDate(end)].filter(Boolean).join(' ') || periodLabel;
+          }
+          const copyRows = rows => rows.map(row => row.slice());
+          return window.downloadFormattedFinRez({
+            movement: hasFi ? copyRows(movement) : null,
+            dividends: hasDiv ? copyRows(dividendsDataFull) : null,
+            repo: hasRepo ? copyRows(repoDataFull) : null,
+            balances: hasCb ? copyRows(cbData) : null,
+            balanceDate: cbAsOfDate,
+            asOf,
+            periodLabel,
+            tickerFromName: extractTickerFromName,
+            movementColumns: {
+              isin: colIsinIndex,
+              name: colNameIndex,
+              currency: colCurrencyIndex,
+              profit: colProfitIndex,
+              profitKzt: colProfitKztIndex
+            }
+          }, fileName);
+        }
 
 
         // ===== Year report =====
