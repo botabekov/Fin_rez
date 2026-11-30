@@ -4,6 +4,7 @@ import { createIdentityProvider } from './supabase.mjs';
 import { recordMetric } from './metrics.mjs';
 import { calculateFixture, renderMetrics, renderPilot } from './pilot-page.mjs';
 import { handleFifo } from './fifo.mjs';
+import { createGitHubAssets } from './github-assets.mjs';
 
 const otpDuration = 10 * 60;
 const passwordDuration = 5 * 60;
@@ -219,7 +220,8 @@ export default {
       const rateKey = env.RATE_KEY || (await env.DB.prepare("SELECT value FROM pilot_config WHERE name = 'rate_key'").first())?.value;
       const settings = {
         DB: env.DB, ORIGIN: env.ORIGIN, ADMIN_EMAIL: env.ADMIN_EMAIL,
-        RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0', ASSETS: env.ASSETS
+        RATE_KEY: rateKey, PILOT_MAIL_READY: env.PILOT_MAIL_READY === '1' ? '1' : '0',
+        ASSETS: env.ASSETS ?? createGitHubAssets(env.FIN_REZ_ASSET_COMMIT)
       };
       return await createPilot(settings, createIdentityProvider({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }))(request);
     } catch {
