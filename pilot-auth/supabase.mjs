@@ -1,4 +1,4 @@
-export function createIdentityProvider({ url, key, http = fetch }) {
+export function createIdentityProvider({ url, key, http = (...args) => globalThis.fetch(...args) }) {
   if (!url || !key) throw new Error('Missing Supabase configuration');
   const endpoint = new URL(url);
   if (endpoint.protocol !== 'https:' || endpoint.pathname !== '/' || endpoint.username || endpoint.password) {
@@ -10,11 +10,15 @@ export function createIdentityProvider({ url, key, http = fetch }) {
     if (token) headers.Authorization = 'Bearer ' + token;
     try {
       const response = await http(endpoint.origin + '/auth/v1/' + path, {
-        method, headers, redirect: 'error', body: JSON.stringify(data), signal: AbortSignal.timeout(10000)
+        method, headers, redirect: 'manual', body: JSON.stringify(data), signal: AbortSignal.timeout(10000)
       });
-      if (response.status >= 500) return { unavailable: true };
+      if (!response.ok) console.warn('Supabase Auth response:', path.split('?')[0], response.status);
+      if (response.status >= 500 || (response.status >= 300 && response.status < 400)) {
+        return { unavailable: true };
+      }
       return response.ok ? { data: await response.json() } : {};
-    } catch {
+    } catch (error) {
+      console.warn('Supabase Auth transport:', path.split('?')[0], error?.name);
       return { unavailable: true };
     }
   }

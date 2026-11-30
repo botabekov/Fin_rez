@@ -129,6 +129,7 @@ test('admin metrics contain aggregate counts with neither email nor passwords', 
 test('Supabase adapter uses separate registration and recovery code routes', async () => {
   const sent = [];
   const identity = createIdentityProvider({ url: 'https://provider.example.test', key: 'project-key', http: async (url, options) => {
+    assert.equal(options.redirect, 'manual');
     sent.push([url, options.method, JSON.parse(options.body), options.headers.Authorization || null]);
     return Response.json({});
   } });
