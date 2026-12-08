@@ -139,57 +139,57 @@
     }
     const profitColumn = columns.findIndex(column => column.index === ids.profit) + 1;
     const direction = summaryColumn(header, 'направление операции', 'операция');
-    const exits = new Map();
-    for (const row of body) {
+    const scope = options.summaryScope ?? {};
+    function inPeriod(row) {
+      if (!scope.from && !scope.to) return true;
+      const date = summaryDate(row[ids.date]);
+      return !!date && (!scope.from || date >= scope.from) && (!scope.to || date <= scope.to);
+    }
+
+    function isExit(row) {
       const action = String(row[direction] ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-      if (action.includes('перечисление инструментов при продаже') || action === 'продажа') exits.set(row, 'Продажа');
-      if (action.includes('списание инструментов при погашении') || action === 'погашение') exits.set(row, 'Погашение');
+      return action === 'продажа' || action === 'погашение'
+        || action.includes('перечисление инструментов при продаже')
+        || action.includes('списание инструментов при погашении');
     }
-    const labels = ['№', 'Инструмент', 'Операция', 'Дата', 'ISIN', 'Валюта', 'Сумма продажи / погашения', 'Себестоимость FIFO', 'Прибыль / убыток'];
-    const overview = labels.map((label, index) => ({
-      index, label, width: columns[index]?.width ?? 15, description: index === 1, numeric: index >= 6
-    }));
-    const financialFields = [summaryColumn(header, 'сумма при продаже'), summaryColumn(header, 'себестоимость'), ids.profit];
-    const financialColumns = financialFields.map(field => columns.findIndex(column => column.index === field) + 1);
-    let exitRow = 6;
-    if (exits.size) {
-      writeNote(sheet, 4, labels.length, 'Продажи и погашения');
-      writeTableRow(sheet, 5, overview, null, true);
-    }
-    const amounts = [];
-    let nextRow = exits.size ? exitRow + exits.size + 1 : 4;
+
+    const closed = [];
+    const other = [];
     for (const group of groups.values()) {
-      writeTableRow(sheet, nextRow++, columns, null, true);
-      for (const row of group) {
-        writeTableRow(sheet, nextRow, columns, row);
-        const operation = exits.get(row);
-        if (operation) {
-          const values = [exitRow - 5, row[ids.name], operation, row[ids.date], row[ids.isin], row[ids.currency]];
-          writeTableRow(sheet, exitRow, overview, values);
-          financialFields.forEach((field, index) => {
-            const value = summaryNumber(row[field]);
-            const target = sheet.getCell(exitRow, index + 7);
-            if (!financialColumns[index] || !Number.isFinite(value)) {
-              target.value = 'Нет данных';
-              return;
-            }
-            const source = sheet.getCell(nextRow, financialColumns[index]);
-            source.value = value;
-            source.numFmt = target.numFmt = summaryAmountFormat;
-            target.value = { formula: source.address, result: value };
-            if (index === 2) {
-              styleProfit(source, value);
-              styleProfit(target, value);
-            }
-          });
-          exitRow++;
-        }
-        if (profitColumn && hasValue(row[ids.profit])) {
-          amounts.push({ row, address: sheet.getCell(nextRow, profitColumn).address });
-        }
-        nextRow++;
+      if (group.some(row => inPeriod(row) && isExit(row))) closed.push(group);
+      else other.push(group);
+    }
+    const moneyFields = new Set([ids.profit, summaryColumn(header, 'сумма при продаже'),
+      summaryColumn(header, 'себестоимость'), summaryColumn(header, 'балансовая стоимость остатка')]);
+    const moneyColumns = columns.map((column, i) => ({ field: column.index, number: i + 1 }))
+      .filter(column => moneyFields.has(column.field));
+    const amounts = [];
+    let nextRow = 4;
+    for (const [title, section] of [['Продажи и погашения', closed], ['Другие движения', other]]) {
+      if (!section.length) continue;
+      if (closed.length) {
+        writeNote(sheet, nextRow, columns.length, title);
+        nextRow += 2;
       }
-      nextRow = writeProfitTotals(sheet, nextRow, profitColumn, group, ids) + 1;
+      for (const group of section) {
+        writeTableRow(sheet, nextRow++, columns, null, true);
+        for (const row of group) {
+          writeTableRow(sheet, nextRow, columns, row);
+          for (const { field, number } of moneyColumns) {
+            const value = summaryNumber(row[field]);
+            if (!Number.isFinite(value)) continue;
+            const cell = sheet.getCell(nextRow, number);
+            cell.value = value;
+            cell.numFmt = summaryAmountFormat;
+            if (field === ids.profit) styleProfit(cell, value);
+          }
+          if (profitColumn && hasValue(row[ids.profit])) {
+            amounts.push({ row, address: sheet.getCell(nextRow, profitColumn).address });
+          }
+          nextRow++;
+        }
+        nextRow = writeProfitTotals(sheet, nextRow, profitColumn, group.filter(inPeriod), ids) + 1;
+      }
     }
     return amounts;
   }
