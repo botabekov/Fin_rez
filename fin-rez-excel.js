@@ -85,6 +85,15 @@
     sheet.getRow(rowNumber).height = 19;
   }
 
+  function styleProfit(cell, value) {
+    cell.numFmt = summaryAmountFormat;
+    cell.font = { ...cell.font, bold: true };
+    if (value === 0) return;
+    const loss = value < 0;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: loss ? 'FFFDE9DA' : 'FFE7F0D9' } };
+    cell.font = { ...cell.font, color: { argb: loss ? 'FF922626' : 'FF205B34' } };
+  }
+
   function writeProfitTotals(sheet, startRow, profitColumn, rows, movementColumns) {
     if (profitColumn < 2) return startRow;
     const totals = new Map();
@@ -106,10 +115,7 @@
       amount.numFmt = '#,##0.00';
       amount.alignment = { horizontal: 'right', vertical: 'middle' };
       amount.font = label.font = { name: 'Calibri', size: 10, bold: true };
-      if (cents !== 0) {
-        amount.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cents < 0 ? 'FFFDE9DA' : 'FFE7F0D9' } };
-        amount.font = { ...amount.font, color: { argb: cents < 0 ? 'FF922626' : 'FF205B34' } };
-      }
+      styleProfit(amount, cents / 100);
       sheet.getRow(rowNumber++).height = 17;
     }
     return rowNumber;
@@ -132,12 +138,52 @@
       groups.get(key).push(row);
     }
     const profitColumn = columns.findIndex(column => column.index === ids.profit) + 1;
+    const direction = summaryColumn(header, 'направление операции', 'операция');
+    const exits = new Map();
+    for (const row of body) {
+      const action = String(row[direction] ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (action.includes('перечисление инструментов при продаже') || action === 'продажа') exits.set(row, 'Продажа');
+      if (action.includes('списание инструментов при погашении') || action === 'погашение') exits.set(row, 'Погашение');
+    }
+    const labels = ['№', 'Инструмент', 'Операция', 'Дата', 'ISIN', 'Валюта', 'Сумма продажи / погашения', 'Себестоимость FIFO', 'Прибыль / убыток'];
+    const overview = labels.map((label, index) => ({
+      index, label, width: columns[index]?.width ?? 15, description: index === 1, numeric: index >= 6
+    }));
+    const financialFields = [summaryColumn(header, 'сумма при продаже'), summaryColumn(header, 'себестоимость'), ids.profit];
+    const financialColumns = financialFields.map(field => columns.findIndex(column => column.index === field) + 1);
+    let exitRow = 6;
+    if (exits.size) {
+      writeNote(sheet, 4, labels.length, 'Продажи и погашения');
+      writeTableRow(sheet, 5, overview, null, true);
+    }
     const amounts = [];
-    let nextRow = 4;
+    let nextRow = exits.size ? exitRow + exits.size + 1 : 4;
     for (const group of groups.values()) {
       writeTableRow(sheet, nextRow++, columns, null, true);
       for (const row of group) {
         writeTableRow(sheet, nextRow, columns, row);
+        const operation = exits.get(row);
+        if (operation) {
+          const values = [exitRow - 5, row[ids.name], operation, row[ids.date], row[ids.isin], row[ids.currency]];
+          writeTableRow(sheet, exitRow, overview, values);
+          financialFields.forEach((field, index) => {
+            const value = summaryNumber(row[field]);
+            const target = sheet.getCell(exitRow, index + 7);
+            if (!financialColumns[index] || !Number.isFinite(value)) {
+              target.value = 'Нет данных';
+              return;
+            }
+            const source = sheet.getCell(nextRow, financialColumns[index]);
+            source.value = value;
+            source.numFmt = target.numFmt = summaryAmountFormat;
+            target.value = { formula: source.address, result: value };
+            if (index === 2) {
+              styleProfit(source, value);
+              styleProfit(target, value);
+            }
+          });
+          exitRow++;
+        }
         if (profitColumn && hasValue(row[ids.profit])) {
           amounts.push({ row, address: sheet.getCell(nextRow, profitColumn).address });
         }
