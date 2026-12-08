@@ -174,9 +174,25 @@
       || left.localeCompare(right);
   }
 
-  function collectSummary(options, movementAmounts, dividendTable) {
+  function summaryColumn(header, ...labels) {
+    return header.findIndex(value => labels.includes(String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/ё/g, 'е')));
+  }
+
+  function summaryNumber(amount) {
+    const text = String(amount ?? '').replace(/\s/g, '');
+    return typeof amount === 'number' ? amount
+      : /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text) ? Number(text.replace(',', '.')) : NaN;
+  }
+
+  function numericReference(reference) {
+    return 'IF(ISNUMBER(' + reference + '),' + reference + ',_xlfn.NUMBERVALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('
+      + reference + ',".",","),"\u00a0",""),"\u202f",""),","," "))';
+  }
+
+  function collectSummary(options, movementAmounts, dividendTable, repoTable) {
     const profit = new Map();
     const dividends = new Map();
+    const repo = new Map();
     const skipped = { date: 0, currency: 0, amount: 0 };
     const scope = options.summaryScope ?? {};
     const normalizeCode = value => String(value ?? '').trim().toUpperCase();
@@ -187,11 +203,7 @@
       other: '1.3. Прочие ценные бумаги'
     };
 
-    function record(sections, sheetName, columns, row, address) {
-      const amount = row[columns.amount];
-      if (!hasValue(amount)) return;
-      const isin = normalizeCode(row[columns.isin]);
-      if (sections === dividends && isins && !isins.has(isin)) return;
+    function currencyInScope(row, columns) {
       if (scope.from || scope.to) {
         const date = summaryDate(row[columns.date]);
         if (!date) {
@@ -205,9 +217,17 @@
         skipped.currency++;
         return;
       }
-      const text = String(amount).replace(/\s/g, '');
-      const value = typeof amount === 'number' ? amount
-        : /^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text) ? Number(text.replace(',', '.')) : NaN;
+      return currency;
+    }
+
+    function record(sections, sheetName, columns, row, address) {
+      const amount = row[columns.amount];
+      if (!hasValue(amount)) return;
+      const isin = normalizeCode(row[columns.isin]);
+      if (sections === dividends && isins && !isins.has(isin)) return;
+      const currency = currencyInScope(row, columns);
+      if (!currency) return;
+      const value = summaryNumber(amount);
       if (!Number.isFinite(value)) {
         skipped.amount++;
         return;
@@ -238,7 +258,7 @@
     for (const { row, address } of movementAmounts) record(profit, 'Движение', movementColumns, row, address);
     if (dividendTable) {
       const [header, ...rows] = options.dividends;
-      const column = (...labels) => header.findIndex(value => labels.includes(String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase()));
+      const column = (...labels) => summaryColumn(header, ...labels);
       const columns = {
         date: column('дата транзакции'), isin: column('isin цб', 'isin'),
         currency: column('код валюты', 'валюта'), name: column('наименование (тип)', 'наименование'),
@@ -251,15 +271,49 @@
         record(dividends, sheet.name, columns, row, address);
       });
     }
+    if (repoTable) {
+      const [header, ...rows] = options.repo;
+      const column = (...labels) => summaryColumn(header, ...labels);
+      const columns = {
+        date: column('дата транзакции'), isin: column('isin цб', 'isin'),
+        currency: column('код валюты', 'валюта'), name: column('наименование (тип)', 'наименование'),
+        open: column('объем открытия в валюте'), close: column('объем закрытия в валюте')
+      };
+      const { sheet, headerRow, columns: exportedColumns } = repoTable;
+      const openColumn = exportedColumns.findIndex(entry => entry.index === columns.open) + 1;
+      const closeColumn = exportedColumns.findIndex(entry => entry.index === columns.close) + 1;
+      rows.forEach((row, index) => {
+        if (!row.some(hasValue) || (isins && !isins.has(normalizeCode(row[columns.isin])))) return;
+        const currency = currencyInScope(row, columns);
+        if (!currency) return;
+        const open = summaryNumber(row[columns.open]);
+        const close = summaryNumber(row[columns.close]);
+        if (!openColumn || !closeColumn || !Number.isFinite(open) || !Number.isFinite(close)) {
+          skipped.amount++;
+          return;
+        }
+        const rowNumber = headerRow + index + 1;
+        const openRef = "'" + sheet.name + "'!" + sheet.getCell(rowNumber, openColumn).address;
+        const closeRef = "'" + sheet.name + "'!" + sheet.getCell(rowNumber, closeColumn).address;
+        const formula = numericReference(closeRef) + '-' + numericReference(openRef);
+        if (!repo.has(currency)) repo.set(currency, { title: currency, currency, instruments: new Map() });
+        repo.get(currency).instruments.set(index, {
+          ticker: String(row[columns.name] ?? '').trim(),
+          date: row[columns.date],
+          entries: [{ value: close - open, formula }]
+        });
+      });
+    }
     return {
       profit: [...profit.values()].sort((left, right) => left.title.localeCompare(right.title) || currencyOrder(left.currency, right.currency)),
       dividends: [...dividends.values()].sort((left, right) => currencyOrder(left.currency, right.currency)),
+      repo: [...repo.values()].sort((left, right) => currencyOrder(left.currency, right.currency)),
       skipped
     };
   }
 
-  function writeSummary(book, options, movementAmounts, dividendTable) {
-    const data = collectSummary(options, movementAmounts, dividendTable);
+  function writeSummary(book, options, movementAmounts, dividendTable, repoTable) {
+    const data = collectSummary(options, movementAmounts, dividendTable, repoTable);
     const sheet = book.addWorksheet('Сводный');
     const columns = [8, 44, 19, 27].map((width, index) => ({ width, index, numeric: index === 3 }));
     sheet.columns = columns.map(({ width }) => ({ width }));
@@ -274,12 +328,14 @@
       { title: '1. Доход от прироста стоимости активов', sections: data.profit, amountLabel: 'Прибыль / Убыток' },
       { title: '2. Доход в виде дивидендов и вознаграждений', sections: data.dividends, amountLabel: 'Сумма выплат' }
     ];
+    if (data.repo.length) categories.push({
+      title: '3. Доход по операциям обратного РЕПО', sections: data.repo, amountLabel: 'Доход',
+      detailLabels: ['Наименование (тип)', 'Дата транзакции']
+    });
     const sum = entries => Number(entries.reduce((total, entry) => total + entry.value, 0).toPrecision(15));
     let overflowRow = 1;
     function linkedAmount(entries) {
-      const terms = entries.map(({ reference }) =>
-        'IF(ISNUMBER(' + reference + '),' + reference + ',_xlfn.NUMBERVALUE(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE('
-        + reference + ',".",","),"\u00a0",""),"\u202f",""),","," "))');
+      const terms = entries.map(({ reference, formula }) => formula ?? numericReference(reference));
       const maxTerms = 32;
       if (terms.length <= maxTerms) return 'SUM(' + terms.join(',') + ')';
       // Keep every formula within Excel's limits even with years of payments for one ISIN.
@@ -325,17 +381,20 @@
 
     let detailRow = summaryRow + 1;
     for (const category of categories) {
+      const detailColumns = category.detailLabels
+        ? columns.map((column, index) => index === 1 ? { ...column, description: true } : column)
+        : columns;
       writeNote(sheet, detailRow++, 4, category.title);
       if (!category.sections.length) writeNote(sheet, detailRow++, 4, 'Нет данных.');
       for (const group of category.sections) {
         writeNote(sheet, detailRow++, 4, group.title);
-        heading(detailRow++, ['№', 'Тикер', 'ISIN', category.amountLabel + ', ' + group.currency]);
+        heading(detailRow++, ['№', ...(category.detailLabels ?? ['Тикер', 'ISIN']), category.amountLabel + ', ' + group.currency]);
         const start = detailRow;
         const instruments = [...group.instruments.values()];
         if (category.sections === data.dividends) instruments.sort((left, right) =>
           left.ticker.localeCompare(right.ticker, 'ru') || left.isin.localeCompare(right.isin));
-        const results = instruments.map(({ ticker, isin, entries }, index) => {
-          writeTableRow(sheet, detailRow, columns, [index + 1, ticker, isin]);
+        const results = instruments.map(({ ticker, isin, date, entries }, index) => {
+          writeTableRow(sheet, detailRow, detailColumns, [index + 1, ticker, date ?? isin]);
           const value = sum(entries);
           money(detailRow++, linkedAmount(entries), value);
           return { value };
@@ -366,9 +425,9 @@
     const book = new Workbook();
     const movementAmounts = options.movement ? writeMovement(book, options.movement, options) : [];
     const dividendTable = options.dividends ? writeTable(book, 'Дивиденды', options.dividends) : null;
-    if (options.repo) writeTable(book, 'РЕПО', options.repo);
+    const repoTable = options.repo ? writeTable(book, 'РЕПО', options.repo) : null;
     if (options.balances) writeTable(book, 'Остатки ЦБ', options.balances, options.balanceDate);
-    writeSummary(book, options, movementAmounts, dividendTable);
+    writeSummary(book, options, movementAmounts, dividendTable, repoTable);
     return book;
   }
 
