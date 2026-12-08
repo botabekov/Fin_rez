@@ -1119,7 +1119,7 @@
       <div class="movement-toolbar">
         <button class="btn" id="nav-toggle-btn" type="button" aria-controls="nav-panel" aria-expanded="false">Инструменты</button>
         <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
-        <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="false" disabled>Все колонки</button>
+        <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="true" disabled>Основные колонки</button>
       </div>
       <div class="fi-layout instrument-detail-layout">
         <div class="nav-overlay" id="nav-overlay"></div>
@@ -1150,7 +1150,7 @@
           <div id="nav-list" class="nav-list"></div>
         </div>
 
-        <div id="table-container" class="table-viewport movement-table-viewport" data-isin-layout="single-line" data-columns="compact">
+        <div id="table-container" class="table-viewport movement-table-viewport" data-isin-layout="single-line" data-columns="full">
           <p id="instrument-search-empty" class="movement-empty" role="status" hidden>Инструменты не найдены. Проверьте тикер или ISIN.</p>
           <div id="tables-wrapper"></div>
           <div class="content-placeholder" id="placeholder">
