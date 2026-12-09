@@ -978,6 +978,23 @@
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="./fin-rez-excel.js" defer></script>
+<script>
+  function clearLegacyFinRezReports() {
+    for (const name of ['localStorage', 'sessionStorage']) {
+      try {
+        for (const key of ['fin-rez:loaded-report:v1', 'fin-rez:report-versions:v1']) window[name].removeItem(key);
+      } catch {}
+    }
+  }
+  clearLegacyFinRezReports();
+  window.addEventListener('pagehide', () => {
+    document.documentElement.style.visibility = 'hidden';
+    clearLegacyFinRezReports();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) window.location.reload();
+  });
+</script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
   const key = 'fin-rez:theme';
@@ -1007,9 +1024,9 @@
     <h2 id="four-title">Выгрузить 4 формы</h2>
     <p id="four-account"></p>
     <p>В Excel попадут все строки загруженных форм с текущими правками.</p>
-    <p><label>Начало периода <input id="four-start" type="date" required></label></p>
-    <p><label>Конец периода <input id="four-end" type="date" required></label></p>
-    <p><label><input id="four-confirm" type="checkbox" required> Подтверждаю, что формы относятся к одному счёту и периоду, а остатки ЦБ сформированы на конец периода.</label></p>
+    <p><label>Начало периода <input autocomplete="off" id="four-start" type="date" required></label></p>
+    <p><label>Конец периода <input autocomplete="off" id="four-end" type="date" required></label></p>
+    <p><label><input autocomplete="off" id="four-confirm" type="checkbox" required> Подтверждаю, что формы относятся к одному счёту и периоду, а остатки ЦБ сформированы на конец периода.</label></p>
     <p id="four-status" role="status"></p>
     <button class="btn btn-primary">Скачать Excel</button>
     <button class="btn" id="four-cancel" type="button">Отмена</button>
@@ -1018,11 +1035,11 @@
 
 <dialog id="project-dialog" aria-labelledby="project-title" style="width:min(760px, 92vw); max-height:85vh; border:1px solid #cbd5e1; border-radius:8px">
   <h2 id="project-title">История и версии</h2>
-  <p>Версии хранятся в этом браузере. Копия содержит текущий отчёт и его правки.</p>
-  <button class="btn" id="version-save" type="button">Сохранить версию</button>
+  <p>Данные и версии доступны только до закрытия или обновления вкладки. Скачанная копия содержит отчёт и его правки.</p>
+  <button class="btn" id="version-save" type="button">Сохранить версию в сеансе</button>
   <button class="btn" id="project-save" type="button">Скачать копию</button>
   <button class="btn" id="project-open" type="button">Открыть копию</button>
-  <input hidden id="project-file" type="file" accept=".json,application/json">
+  <input autocomplete="off" hidden id="project-file" type="file" accept=".json,application/json">
   <p id="project-status" role="status"></p>
   <h3>Версии</h3><ul id="version-list"></ul>
   <h3>Правки текущего отчёта</h3><ol id="change-list"></ol>
@@ -1035,15 +1052,15 @@
       <div class="meta-grid">
         <div class="meta-card">
           <label for="meta-fio">Клиент</label>
-          <input id="meta-fio" type="text" placeholder="—" readonly title="Двойной клик для редактирования" />
+          <input autocomplete="off" id="meta-fio" type="text" placeholder="—" readonly title="Двойной клик для редактирования" />
         </div>
         <div class="meta-card">
           <label for="meta-account">Брокерский счёт</label>
-          <input id="meta-account" type="text" placeholder="—" readonly />
+          <input autocomplete="off" id="meta-account" type="text" placeholder="—" readonly />
         </div>
         <div class="meta-card">
           <label for="meta-asof">Данные на</label>
-          <input id="meta-asof" type="text" placeholder="—" readonly />
+          <input autocomplete="off" id="meta-asof" type="text" placeholder="—" readonly />
         </div>
       </div>
     </div>
@@ -1093,9 +1110,9 @@
           <label for="year-filter">Период отчёта</label>
           <select id="year-filter" disabled><option value="all">Все доступные годы</option></select>
           <div id="custom-date-range" class="custom-date-range">
-            <input type="date" id="date-from" aria-label="Дата с" />
+            <input autocomplete="off" type="date" id="date-from" aria-label="Дата с" />
             <span aria-hidden="true">—</span>
-            <input type="date" id="date-to" aria-label="Дата по" disabled />
+            <input autocomplete="off" type="date" id="date-to" aria-label="Дата по" disabled />
           </div>
         </div>
         <details class="workspace-menu">
@@ -1106,7 +1123,7 @@
             <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт</a>
           </div>
         </details>
-        <input id="file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+        <input autocomplete="off" id="file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
         <button class="btn btn-primary" id="upload-btn" type="button">Загрузить Excel</button>
         <button class="btn btn-primary" id="process-btn" type="button" disabled hidden>Рассчитать</button>
         <button class="btn btn-primary" id="export-btn" type="button" disabled hidden>Экспорт Excel</button>
@@ -1179,7 +1196,7 @@
             <span style="font-size:10px; color:#64748b;">Загрузите файл если требуется.</span>
           </div>
           <label class="btn" for="dividends-file-input">Обзор...</label>
-          <input id="dividends-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <input autocomplete="off" id="dividends-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
           <span class="file-label" id="dividends-file-label" style="max-width:120px;">...</span>
           <button class="btn btn-primary" id="dividends-process-btn" type="button" disabled>Добавить</button>
         </div>
@@ -1197,7 +1214,7 @@
               <span style="font-size:10px; color:#64748b;">Загрузите файл.</span>
           </div>
           <label class="btn" for="repo-file-input">Обзор...</label>
-          <input id="repo-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <input autocomplete="off" id="repo-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
           <span class="file-label" id="repo-file-label" style="max-width:120px;">...</span>
           <button class="btn btn-primary" id="repo-process-btn" type="button" disabled>Добавить</button>
           <button class="btn" id="repo-empty-btn" type="button">Операций не было</button>
@@ -1215,7 +1232,7 @@
               <strong>Нет данных об остатках.</strong>
           </div>
           <label class="btn" for="cb-file-input">Обзор...</label>
-          <input id="cb-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
+          <input autocomplete="off" id="cb-file-input" class="file-input" type="file" accept=".xlsx,.xls,.csv" />
           <span class="file-label" id="cb-file-label" style="max-width:120px;">...</span>
           <button class="btn btn-primary" id="cb-process-btn" type="button" disabled>Добавить</button>
         </div>
@@ -1234,7 +1251,7 @@
       Введите номер брокерского счета для получения данных напрямую.
     </div>
     <div class="modal-field">
-      <input id="hs-account-input" type="text" placeholder='Пример, "Брокерский счёт: 10281G6***"' />
+      <input autocomplete="off" id="hs-account-input" type="text" placeholder='Пример, "Брокерский счёт: 10281G6***"' />
     </div>
     <div class="modal-actions">
       <button class="btn" id="hs-cancel-btn" type="button">Отмена</button>
@@ -1336,7 +1353,6 @@ window.addEventListener('keydown', (e) => {
             });
             metaFio.addEventListener('blur', function() {
                 this.setAttribute('readonly', true);
-                saveLoadedReport();
             });
             metaFio.addEventListener('keydown', function(e) {
                 if(e.key === 'Enter') {
@@ -1466,7 +1482,8 @@ window.addEventListener('keydown', (e) => {
           updateButtonsState();
         }
 
-        const reportStorageKey = 'fin-rez:loaded-report:v1';
+        const sessionVersions = [];
+        const reportWindows = new Set();
         let movementJob = 0;
         let movementBusy = false;
         let movementFailed = false;
@@ -1506,28 +1523,6 @@ window.addEventListener('keydown', (e) => {
               meta: { fio: metaFio.value, account: metaAccount.value, asOf: metaAsOf.value },
               editedCells: [...editedCells], reportChanges, reportSources
           };
-        }
-
-        function saveLoadedReport() {
-          if (!fullData) return false;
-          try {
-            localStorage.setItem(reportStorageKey, JSON.stringify(snapshotReport()));
-            return true;
-          } catch (error) {
-            console.error(error);
-            showWarning('Браузер не смог сохранить данные для восстановления после обновления страницы.');
-            return false;
-          }
-        }
-
-        async function restoreLoadedReport() {
-          try {
-            const saved = JSON.parse(localStorage.getItem(reportStorageKey));
-            if (saved) await loadReportSnapshot(saved);
-          } catch (error) {
-            console.error(error);
-            showWarning('Не удалось восстановить сохранённый отчёт.');
-          }
         }
 
         async function loadReportSnapshot(saved) {
@@ -2088,7 +2083,6 @@ window.addEventListener('keydown', (e) => {
                         }
                     }
                     reportSources[type] = extractHeaderInfoFromFiSheet(sheet);
-                    saveLoadedReport();
                     updateButtonsState();
                 } catch (err) {
                      console.error(err);
@@ -2112,7 +2106,6 @@ window.addEventListener('keydown', (e) => {
             repoDataFull = emptyRepoTable();
             delete reportSources.repo;
             renderSupplementaryReports();
-            saveLoadedReport();
             updateButtonsState();
         });
 
@@ -3056,7 +3049,6 @@ window.addEventListener('keydown', (e) => {
             fileInput.value = '';
             switchTab('portfolio');
             updateButtonsState();
-            saveLoadedReport();
 
           } catch (err) {
             console.error(err);
@@ -3788,7 +3780,6 @@ window.addEventListener('keydown', (e) => {
                 colProfitKztIndex
               );
              updateNavStats();
-             saveLoadedReport();
              return;
           }
 
@@ -3823,7 +3814,6 @@ window.addEventListener('keydown', (e) => {
                 colProfitKztIndex
             );
           }
-          saveLoadedReport();
         }
 function isEditableTd(td){
   if (!td) return false;
@@ -3896,19 +3886,23 @@ function attachLongPressEdit(table){
           if (td === currentEditingCell) finishEditing(td);
         }
 
-        resetBtn.addEventListener('click', () => {
-          if (!confirm('Очистить текущий отчёт и его правки в браузере?')) return;
+        function clearClientSession() {
           reportGeneration++;
+          movementJob++;
+          portfolioJob++;
+          sessionVersions.length = 0;
+          for (const child of reportWindows) {
+            try { if (!child.closed) child.close(); } catch {}
+          }
+          reportWindows.clear();
+          clearLegacyFinRezReports();
           instrumentSearch.value = '';
           reportChanges = [];
           reportSources = {};
-          try {
-            movementBusy = false;
-            movementFailed = false;
-            localStorage.removeItem(reportStorageKey);
-          } catch (error) {
-            console.error(error);
-          }
+          movementBusy = false;
+          movementFailed = false;
+          workbookLoading = false;
+          workbookExporting = false;
           fileInput.value        = '';
           selectedFile           = null;
           lastData               = null;
@@ -3975,9 +3969,24 @@ function attachLongPressEdit(table){
           colTransferFromIndex = null;
           colTransferToIndex = null;
 
+          if (hsAccountInput) hsAccountInput.value = '';
+          closeHsModal();
+          document.getElementById('position-detail-title').textContent = '';
+          for (const id of ['version-list', 'change-list', 'project-status', 'four-account', 'four-status']) document.getElementById(id).replaceChildren();
+          document.getElementById('project-file').value = '';
+          document.getElementById('four-form').reset();
+          for (const id of ['project-dialog', 'four-dialog']) {
+            const dialog = document.getElementById(id);
+            if (dialog.open) dialog.close();
+          }
           setSourceMode(null);
           updateButtonsState();
+        }
+
+        resetBtn.addEventListener('click', () => {
+          if (confirm('Очистить все данные клиента, правки и версии текущего сеанса?')) clearClientSession();
         });
+        window.addEventListener('pagehide', clearClientSession);
 
         const projectElement = id => document.getElementById(id);
         const forms = () => [
@@ -3996,8 +4005,6 @@ function attachLongPressEdit(table){
           if (!parts) return '';
           return [parts[3], parts[2].padStart(2, '0'), parts[1].padStart(2, '0')].join('-');
         }
-
-        const versionsKey = 'fin-rez:report-versions:v1';
 
         function addReportChange(row, column, before, after, restored = false) {
           if (String(before ?? '') === String(after ?? '')) return;
@@ -4026,7 +4033,7 @@ function attachLongPressEdit(table){
         }
 
         function readVersions() {
-          return JSON.parse(localStorage.getItem(versionsKey) || '[]');
+          return sessionVersions;
         }
 
         function projectListItem(list, label, actionLabel, action, commentAction) {
@@ -4062,10 +4069,10 @@ function attachLongPressEdit(table){
             const saved = readVersions();
             if (!saved.length) projectListItem(versions, 'Версий пока нет.');
             saved.slice().reverse().forEach(version => {
-              projectListItem(versions, [version.name, version.report.meta?.account, new Date(version.time).toLocaleString('ru-RU')].filter(Boolean).join(' · '), 'Открыть', () => openSnapshot(version.report));
+              projectListItem(versions, [version.name, version.report.meta?.account, new Date(version.time).toLocaleString('ru-RU')].filter(Boolean).join(' · '), 'Открыть', () => openSnapshot(JSON.parse(JSON.stringify(version.report))));
             });
           } catch {
-            projectListItem(versions, 'Не удалось прочитать сохранённые версии.');
+            projectListItem(versions, 'Не удалось прочитать версии текущего сеанса.');
           }
           if (!reportChanges.length) projectListItem(changes, 'Правок пока нет.');
           const latest = new Set();
@@ -4079,7 +4086,6 @@ function attachLongPressEdit(table){
               const comment = prompt('Комментарий к правке', change.comment || '');
               if (comment === null) return;
               change.comment = comment.trim();
-              if (!saveLoadedReport()) projectElement('project-status').textContent = 'Браузер не смог сохранить комментарий.';
               renderProject();
             });
           });
@@ -4094,7 +4100,6 @@ function attachLongPressEdit(table){
           computeMissingArrivalInfo(fullData, colIsinIndex, colQtyIndex, colNameIndex);
           await applyYearFilter();
           if (document.querySelector('.tab-btn-active')?.dataset.tab === 'portfolio') renderPortfolio();
-          saveLoadedReport();
           renderProject();
         }
 
@@ -4104,7 +4109,7 @@ function attachLongPressEdit(table){
             if (!validReportSnapshot(report)) throw new Error('Файл проекта не распознан.');
             if (fullData && !confirm('Заменить текущий рабочий отчёт выбранной версией или копией?')) return;
             await loadReportSnapshot(report);
-            status.textContent = saveLoadedReport() ? 'Отчёт открыт.' : 'Отчёт открыт. Браузер не смог сохранить его после обновления страницы.';
+            status.textContent = 'Отчёт открыт на время текущего сеанса.';
             renderProject();
           } catch (error) {
             status.textContent = error.message;
@@ -4121,13 +4126,11 @@ function attachLongPressEdit(table){
           if (!name || !fullData) return;
           const status = projectElement('project-status');
           try {
-            const versions = readVersions();
-            versions.push({ name, time: new Date().toISOString(), report: snapshotReport() });
-            localStorage.setItem(versionsKey, JSON.stringify(versions));
-            status.textContent = 'Версия сохранена.';
+            sessionVersions.push({ name, time: new Date().toISOString(), report: JSON.parse(JSON.stringify(snapshotReport())) });
+            status.textContent = 'Версия сохранена только в текущей вкладке.';
             renderProject();
           } catch {
-            status.textContent = 'Не удалось сохранить версию в браузере. Скачайте копию отчёта.';
+            status.textContent = 'Не удалось создать версию в текущем сеансе.';
           }
         });
         projectElement('project-save').addEventListener('click', () => {
@@ -4145,8 +4148,10 @@ function attachLongPressEdit(table){
           const file = event.target.files[0];
           event.target.value = '';
           if (!file) return;
+          const generation = reportGeneration;
           try {
             const copy = JSON.parse(await file.text());
+            if (generation !== reportGeneration) return;
             if (copy.format !== 'fin-rez-project' || copy.version !== 1) throw new Error();
             openSnapshot(copy.report);
           } catch {
@@ -4651,6 +4656,8 @@ function attachLongPressEdit(table){
             return;
           }
 
+          for (const child of reportWindows) if (child.closed) reportWindows.delete(child);
+          reportWindows.add(reportWindow);
           const htmlContent = `
 <!DOCTYPE html>
 <html lang="ru">
@@ -4808,7 +4815,14 @@ function attachLongPressEdit(table){
     </div>
   </div>
   <script>
-    const R = ${reportDataJson};
+    let R = ${reportDataJson};
+    window.addEventListener('pagehide', () => {
+      R = null;
+      document.body.replaceChildren();
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) window.close();
+    });
 
     function exportReportToExcel() {
       if (typeof XLSX === 'undefined') { alert('Библиотека XLSX не загружена.'); return; }
@@ -4862,7 +4876,8 @@ function attachLongPressEdit(table){
         updateNavStats();
         setSourceMode(null);
         resetMeta();
-        restoreLoadedReport();
+        if (hsAccountInput) hsAccountInput.value = '';
+        clearLegacyFinRezReports();
 
       })();
     });
