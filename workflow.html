@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Финрез · Проверка и отчёты</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142f40;font:15px/1.5 system-ui}header,nav,footer,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{background:#102f3b;color:white;padding:16px 4%}header strong{font-size:21px}header a{color:#cdf3e7}main{margin:auto;max-width:1620px;padding:24px 4%}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd7df;border-radius:8px;padding:9px 13px;max-width:100%}button{font-weight:600;cursor:pointer}button:hover{border-color:#088674}button:disabled{opacity:.45;cursor:default}button.active,.primary{background:#007460;color:white;border-color:#007460}nav{margin-bottom:22px}nav button{flex:auto}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:6px 0 12px}article,.box{padding:18px;border:1px solid #dee6ec;border-radius:14px;background:white;margin:14px 0;min-width:0}small,p{color:#506878}small{font-size:13px}p{margin:8px 0}footer{margin:20px 0}.right{margin-left:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.grid>*{text-align:left;padding:14px;overflow-wrap:anywhere}.grid small{display:block;color:inherit;font-weight:400}.view{max-height:52vh;overflow:auto;margin:12px 0;border:1px solid #e2e9ed;border-radius:8px}table{border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px 12px;text-align:left;border-bottom:1px solid #e3eaef;background:white}th{position:sticky;top:0;background:#e8f0f4;z-index:2}td:first-child,th:first-child{position:sticky;left:0;z-index:1}th:first-child{z-index:3}tr:hover td{background:#eefaf7}td button{padding:3px 8px}.bad,.good,.warn{padding:10px 14px;border-radius:8px;margin:10px 0}.bad,.error td{background:#ffeded;color:#922631}.good,.edited{background:#dcf6ec;color:#006353}.warn,.warning td{background:#fff3d9;color:#814404}.drop{padding:42px 12px;border:2px dashed #8cb8b2;text-align:center;background:#f8fffd;border-radius:13px}.drop.over{background:#d7f4e9}summary{cursor:pointer}label{display:inline-block;margin:5px}input[type=checkbox]{accent-color:#007460}dialog{max-width:min(560px,95vw);border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#10334480}dialog input{width:100%}#notice:empty,#print{display:none}#notice{white-space:pre-line}body{overflow-wrap:anywhere}@media print{header,main,dialog{display:none!important}#print{display:block}section{break-before:page}table{font-size:9px;white-space:normal;table-layout:fixed}th,td{position:static!important;padding:3px;overflow-wrap:anywhere}@page{size:landscape;margin:10mm}}
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142f40;font:15px/1.5 system-ui}header,nav,footer,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{background:#102f3b;color:white;padding:16px 4%}header strong{font-size:21px}header a{color:#cdf3e7}main{margin:auto;max-width:1620px;padding:24px 4%}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd7df;border-radius:8px;padding:9px 13px;max-width:100%}button{font-weight:600;cursor:pointer}button:hover{border-color:#088674}button:disabled{opacity:.45;cursor:default}button.active,.primary{background:#007460;color:white;border-color:#007460}nav{margin-bottom:22px}nav button{flex:auto}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:6px 0 12px}article,.box{padding:18px;border:1px solid #dee6ec;border-radius:14px;background:white;margin:14px 0;min-width:0}small,p{color:#506878}small{font-size:13px}p{margin:8px 0}footer{margin:20px 0}.right{margin-left:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.grid>*{text-align:left;padding:14px;overflow-wrap:anywhere}.grid small{display:block;color:inherit;font-weight:400}.view{max-height:52vh;overflow:auto;margin:12px 0;border:1px solid #e2e9ed;border-radius:8px}table{border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px 12px;text-align:left;border-bottom:1px solid #e3eaef;background:white}th{position:sticky;top:0;background:#e8f0f4;z-index:2}td:first-child,th:first-child{position:sticky;left:0;z-index:1}th:first-child{z-index:3}tr:hover td{background:#eefaf7}td button{padding:3px 8px}.bad,.good,.warn{padding:10px 14px;border-radius:8px;margin:10px 0}.bad,.error td{background:#ffeded;color:#922631}.good,.edited{background:#dcf6ec;color:#006353}.warn,.warning td{background:#fff3d9;color:#814404}.drop{padding:42px 12px;border:2px dashed #8cb8b2;text-align:center;background:#f8fffd;border-radius:13px}.drop.over{background:#d7f4e9}summary{cursor:pointer}label{display:inline-block;margin:5px}input[type=checkbox]{accent-color:#007460}dialog{max-width:min(560px,95vw);border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#10334480}dialog input{width:100%}#notice:empty,#print{display:none}#notice{white-space:pre-line}body{overflow-wrap:anywhere}@media print{#print .view{overflow:visible;max-height:none;border:0;border-radius:0}#print tr{break-inside:avoid}#print thead{display:table-header-group}header,main,dialog{display:none!important}#print{display:block}section{break-before:page}table{font-size:9px;line-height:1.15;white-space:normal;table-layout:fixed}th,td{position:static!important;padding:2px;overflow-wrap:anywhere}#print .wide{font-size:7px}#print .wide th:nth-child(3){width:12%}@page{size:landscape;margin:10mm}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <header><strong>Финрез</strong> / Проверка и отчёты <a href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт ↗</a> <a class="right" href="./" target="_blank" rel="noopener">Классический режим ↗</a></header>
@@ -12,7 +12,7 @@
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names=['Движение ФИ','Дивиденды','РЕПО','Остатки ЦБ'], titles=['Исходные данные','Проверка','Расчёт FIFO','Отчёты'];
 const norm=x=>String(x??'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').replace(/:$/,'');
-const patterns={isin:/^isin\b/,qty:/^(количество|кол[. -]?во|остаток)( |,|$|\()/,date:/^дата (торговой операции|транзакции|операции|сделки)$|^дата$/,price:/^цена$|^цена приобретения одной цб$/,cur:/^(код валюты|валюта)$/,op:/^(направление операции|вид операции|тип операции|операция)$/,amount:/^сумма( в валюте)?$/,open:/^объем открытия/,close:/^объем закрытия/,name:/^наименование/,factor:/коэффициент конвертации/};
+const patterns={isin:/^isin\b/,qty:/^(количество|кол[. -]?во|остаток)( |,|$|\()/,date:/^дата (торговой операции|транзакции|операции|зачисления|закрытия|сделки)$|^дата$/,price:/^цена \(с учетом нкд для облигаций\)$|^цена$|^цена приобретения одной цб$/,cur:/^(код валюты|валюта)$/,op:/^(направление операции|вид операции|тип операции|операция)$/,amount:/^сумма( в валюте)?$/,open:/^(объем|сумма) открытия/,close:/^(объем|сумма) закрытия/,name:/^наименование/,factor:/коэффициент конвертации/};
 const fields=h=>Object.fromEntries(Object.entries(patterns).map(([k,re])=>[k,h.findIndex(x=>re.test(norm(x)))]));
 const required=[['isin','qty','date','price','cur'],['date','amount','cur'],['date','open','close','cur'],['isin','qty']];
 const labels={isin:'ISIN',qty:'Количество',date:'Дата',price:'Цена',cur:'Валюта',amount:'Сумма',open:'Объём открытия',close:'Объём закрытия'};
@@ -32,9 +32,9 @@ function parseSheet(ws,title,file){
  if(at<0)return null;
  let h=a[at].map(str),c=fields(h),account='',asof='';
  for(let r of a.slice(0,at))r.forEach((x,j)=>{let k=norm(x),val=r.slice(j+1).find(v=>str(v));if(k.includes('номер лицевого счета'))account=str(val);if(k.startsWith('по состоянию на'))asof=date(val)});
- let kind=c.open>=0||/репо|repo/i.test(title)?2:c.amount>=0&&c.qty<0?1:c.qty>=0&&c.date<0?3:c.qty>=0?0:/дивид/i.test(title)?1:-1;
+ let kind=c.open>=0||/репо|repo/i.test(title)?2:c.amount>=0&&c.date>=0&&c.price<0?1:c.qty>=0&&c.date<0?3:c.qty>=0?0:/дивид/i.test(title)?1:-1;
  if(kind===0&&c.op<0){h.push('Направление операции');for(let row of a.slice(at+1))row.push('')}
- let rows=[];for(let i=at+1;i<a.length;i++)if(a[i].some(v=>str(v)))rows.push({line:i+1,v:a[i].map(v=>typeof v==='number'?v:str(v))});
+ let rows=[];for(let i=at+1;i<a.length;i++)if(!norm(a[i][0]).startsWith("примечание")&&norm(a[i][1])!=="остатки денежных средств"&&a[i].some(v=>str(v)))rows.push({line:i+1,v:a[i].map(v=>typeof v==='number'?v:str(v))});
  return {title,file,kind,h,account,asof,rows}
 }
 let sheets=[],history=[],skipped=[],from='',to='',step=0,tab=0,page=0,q='',problems=false,original=false,hidden=new Set(),result=null,chosen=new Set(),report=0,busy=false;
@@ -81,14 +81,24 @@ async function load(files,append=false){
 }
 function resetView(){page=0;q='';problems=false;original=false;hidden.clear()}
 function invalidate(){result=null;chosen.clear();report=0}
+// Quantities are accumulated as scaled integers to avoid cancellation on large conversions.
+function sumQty(a,b){
+ const scaled=v=>{let raw=Math.abs(v).toString();
+ if(raw.includes('e'))raw=Math.abs(v).toFixed(9);
+ let [w,f='']=raw.split('.');
+ return (BigInt(w+f.padEnd(9,'0').slice(0,9))+(Number(f[9])>=5?1n:0n))*(v<0?-1n:1n)};
+ const v=scaled(a)+scaled(b);return Number(v/1000000000n)+Number(v%1000000000n)/1e9
+}
 function analyze(){
- let issues=[],events=[],parts=[],positions=[],trades=[],recon=[],totals=new Map(),books=new Map(),balances=new Map(),blocked=new Set(),bad=new Map(),data=[],forms=active(),seen=new Set();
+ let redemptions=[],excluded=[],kgd=[],balanceSources=new Map(),opening=new Map(),seenCurrency=new Set();
+
+ let issues=[],events=[],parts=[],positions=[],trades=[],recon=[],totals=new Map(),books=new Map(),balances=new Map(),blocked=new Set(),bad=new Map(),data=[],forms=active(),seen=new Map();
  function issue(x,msg,hard=true){
  let key=x.si+'-'+x.ri;
  if(!bad.has(key)||hard)bad.set(key,hard?'error':'warning');
  issues.push({x,msg,hard});if(hard)blocked.add(x.k)
  }
- function add(cur,col,v){if(!totals.has(cur))totals.set(cur,[0,0,0]);let t=totals.get(cur);t[col]=round(t[col]+v)}
+ function add(cur,col,v){if(!totals.has(cur))totals.set(cur,[0,0,0,0,0,0]);let t=totals.get(cur);t[col]=sumQty(t[col],v)}
  for(let [k,s] of forms.entries()){
  if(!s)continue;
  let c=fields(s.h),si=sheets.indexOf(s);
@@ -100,27 +110,49 @@ function analyze(){
  return {si,ri,k,r,v,d,id,cur,qty:num(v[c.qty]),price:num(v[c.price]),op:norm(v[c.op]),name:str(v[c.name])}
  });
  if(k===0)list.sort((x,y)=>x.d.localeCompare(y.d)||x.ri-y.ri);
+ let snapped=false;
+ function snapshot(){for(let [id,z] of opening){let b=books.get(id);Object.assign(z,{cur:b.cur,valid:b.valid,cost:b.cost})}snapped=true}
  for(let [order,x] of list.entries()){x.order=order;
+ if(!k&&from&&x.d>=from&&!snapped)snapshot();
  let {id,cur,d,qty,price,op,r,v}=x;
  if(k!==3&&d&&((to&&d>to)||(from&&d<from&&k!==0)))continue;
  let prior=!!(from&&d&&d<from);
  let out=[r.line,...v];data[k].push(out);
  if(k!==3&&!d)issue(x,'Проверьте дату операции');
  if(k!==3&&!/^[A-Z]{3}$/.test(cur))issue(x,'Нет трёхбуквенного кода валюты');
- let key=k+JSON.stringify(v.filter((_,j)=>norm(s.h[j])!=='№'));
- if(seen.has(key))issue(x,'Возможный дубль. Обе строки сохранены',false);seen.add(key);
+ let deal=s.h.findIndex(h=>/^(номер сделки|id сделки|идентификатор сделки|идентификатор операции|номер транзакции)$/.test(norm(h)));
+ let unique=deal>=0&&str(v[deal]);
+ let key=k+JSON.stringify(unique?[id,d,unique]:v);
+ let isCurrency=/^[A-Z]{3}$/.test(cur);
+ let redemption=/погаш|redemption|maturity/.test(op)&&qty<0;
+ let sale=/продаж|sell|реализац/.test(op)&&qty<0;
+ let purchase=/покуп|buy|приобрет/.test(op)&&qty>0;
+ let market=v[s.h.findIndex(h=>/^(рынок|наименование рынка|место заключения)/.test(norm(h)))]||'';
+ 
+ if(!seen.has(key))seen.set(key,[]);
+ seen.get(key).push({x,unique});
  if(k===1||k===2){
  let amount=k===1?num(v[c.amount]):num(v[c.close])-num(v[c.open]);
- if(!Number.isFinite(amount))issue(x,'Нет суммы или объёма сделки');else add(cur,k,amount);continue
+ if(!Number.isFinite(amount))issue(x,'Нет суммы или объёма сделки');else if(isCurrency&&d)add(cur,k===2?2:/купон|coupon/.test(op)?4:/дивид|dividend/.test(op)?1:5,amount);continue
  }
  if(!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id)){issue(x,'Некорректный или пустой ISIN');continue}
  if(!Number.isFinite(qty)||(!qty&&k===0)){issue(x,'Проверьте количество ЦБ');continue}
- if(k===3){balances.set(id,round((balances.get(id)||0)+qty));continue}
+ if(k===3){balanceSources.set(id,x);balances.set(id,sumQty(balances.get(id)||0,qty));continue}
  out.push(prior?'История':'Отчёт');
  if(!books.has(id))books.set(id,{lots:[],head:0,qty:0,cost:0,cur,name:x.name,valid:true,last:x});
  let b=books.get(id);b.last=x;
  if(x.paired){out.push('','','',b.qty,b.cost);continue}
- if(b.cur!==cur){issue(x,'Разные валюты одного ISIN. Требуется сверка');b.valid=false}
+ if(isCurrency){
+ if(!/^[A-Z]{3}$/.test(b.cur))b.cur=cur;
+ if(b.cur!==cur){if(!seenCurrency.has(id))issue(x,'Разные валюты одного ISIN. Требуется сверка');seenCurrency.add(id);b.valid=false}
+ }
+ if(!prior&&d&&(sale||purchase||redemption)){
+ kgd.push([r.line,purchase?'B':'S',d,'',id,'',isCurrency?cur:'',Math.abs(qty),price>0&&Number.isFinite(price)?price:'',price>0&&Number.isFinite(price)?Math.round((Math.abs(qty)*price+1e-9)*100)/100:'','','','','',market,redemption?'Погашение':op])
+ }
+ if(prior&&d){
+ let z=opening.get(id)||{qty:0,market:new Set()};z.qty=sumQty(z.qty,qty);if(market)z.market.add(market);opening.set(id,z)
+ }
+ 
  if(!d||!/^[A-Z]{3}$/.test(cur))b.valid=false;
  let split=/дробл|сплит|split/.test(op);
  if(split&&qty<0&&b.valid){
@@ -136,18 +168,21 @@ function analyze(){
  continue
  }
  }
- let special=/корп|дробл|сплит|конвер|обмен|реорган|spin.off|split|погаш|перевод|перенос/.test(op)||!['','0','1'].includes(str(v[c.factor]))&&num(v[c.factor])!==1;
+ let special=/корп|дробл|сплит|конвер|обмен|реорган|spin.off|split|перевод|перенос|внешн|зачисление цб|пополнение/.test(op)||!['','0','1'].includes(str(v[c.factor]))&&num(v[c.factor])!==1;
  if(special){
  events.push([r.line,d,id,op,qty,v[c.factor]??'',price||'']);
  issue(x,'Особая операция. Подтвердите перенос стоимости и тип операции перед расчётом');b.valid=false
  }
  if(qty>0&&/продаж|списан|sell/.test(op)||qty<0&&/покуп|зачисл|buy/.test(op)){issue(x,'Направление не соответствует знаку количества');b.valid=false}
  if(!Number.isFinite(price)||price<=0){issue(x,'Нет положительной цены. Коэффициент не заменяет цену');b.valid=false}
- if(price===1)issue(x,'Цена равна 1. Проверьте основание',false);
- if(qty<0&&!/продаж|sell|реализац/.test(op)&&!special){issue(x,'Не подтверждена продажа. Уточните направление операции');b.valid=false}
+ if(price===1&&!redemption)issue(x,'Цена равна 1. Проверьте основание',false);
+ if(qty<0&&!sale&&!redemption&&!special){issue(x,'Не подтверждена продажа. Уточните направление операции');b.valid=false}
  if(qty>0&&!/покуп|buy|приобрет/.test(op)&&!special)issue(x,'Проверьте основание поступления и цену',false);
- b.qty=round(b.qty+qty);
- if(!b.valid)continue;
+ b.qty=sumQty(b.qty,qty);
+ if(!b.valid){
+ if(!prior&&(sale||redemption||purchase))excluded.push([r.line,id,d,op,'Не подтверждена история, цена или валюта']);
+ continue
+ }
  if(qty>0){b.lots.push({left:qty,price,line:r.line,d});b.cost=round(b.cost+qty*price);out.push('','','',b.qty,b.cost);continue}
  let left=-qty,cost=0,used=[];
  while(left>0&&b.head<b.lots.length){
@@ -155,29 +190,49 @@ function analyze(){
  cost+=take*l.price;used.push([id,cur,r.line,d,l.line,l.d,take,l.price,round(take*l.price)]);
  l.left=round(l.left-take);left=round(left-take);if(!l.left)b.head++
  }
- if(left>0){issue(x,'Недостаточно прихода: '+left+' шт. Нужна более ранняя история');b.valid=false;continue}
+ if(left>0){if(!prior)excluded.push([r.line,id,d,op,'Не хватает прихода']);issue(x,'Недостаточно прихода: '+left+' шт. Нужна более ранняя история');b.valid=false;continue}
  cost=round(cost);b.cost=b.qty?round(b.cost-cost):0;
  let proceeds=round(-qty*price),profit=round(proceeds-cost);
  out.push(cost,proceeds,profit,b.qty,b.cost);
- if(!prior){parts.push(...used);trades.push([id,d,cur,-qty,proceeds,cost,profit,r.line]);add(cur,0,profit)}
+ if(!prior){parts.push(...used);(redemption?redemptions:trades).push([id,d,cur,-qty,proceeds,cost,profit,r.line]);add(cur,redemption?3:0,profit)}
  }
+ if(!k&&!snapped)snapshot();
+ }
+ for(let group of seen.values())if(group.length>1){
+ let {x,unique}=group[0];
+ let lines=group.map(o=>o.x.r.line);
+ issue(x,(unique?'Повтор идентификатора сделки':'Совпадение полей без ID сделки')+' · '+lines.length+' строк сохранены: '+lines.slice(0,12).join(', ')+(lines.length>12?'…':''),false);
+ for(let {x} of group){let key=x.si+'-'+x.ri;if(!bad.has(key))bad.set(key,'warning')}
  }
  for(let [id,b] of books)if(b.qty!==0)positions.push([id,b.name,b.cur,b.qty,b.valid?b.cost:'',b.valid?round(b.cost/b.qty):'',b.valid?'Рассчитано':'Проверить']);
  if(forms[0]&&forms[3]){
- let mismatch=to&&forms[3].asof&&to!==forms[3].asof;
+ let mismatch=!to||!forms[3].asof||to!==forms[3].asof;
  for(let id of new Set([...balances.keys(),...books.keys()])){
- let a=books.get(id)?.qty??0,b=balances.get(id)??0,delta=round(a-b);
+ let a=books.get(id)?.qty??0,b=balances.get(id)??0,delta=sumQty(a,-b);
  recon.push([id,a,b,delta,mismatch?'Разные даты':delta?'Расхождение':'Совпадает']);
- if(delta&&books.has(id))issue(books.get(id).last,'Расхождение с остатком: '+delta+' шт.',false)
+ if(delta&&!mismatch)issue(books.get(id)?.last||balanceSources.get(id),'Расхождение с остатком: '+delta+' шт.',false)
  }
  }
  let reports=[];
- function put(name,h,rows,lock=false){reports.push({name,rows:[h,...rows],lock})}
- if(forms.slice(0,3).some(Boolean))put('Сводный лист',['Валюта','Результат продаж','Выплаты','РЕПО'],Array.from(totals,([cur,t])=>[cur,...t.map((v,i)=>forms[i]?v:'')]),[0,1,2].some(k=>blocked.has(k)));
- data.forEach((rows,k)=>reports.push({name:names[k],rows,lock:k===0&&blocked.has(0)}));
+ function put(name,h,rows,partial=false){reports.push({name,rows:[h,...rows],partial,lock:false})}
+ if(forms.slice(0,3).some(Boolean))put('Сводный лист',['Валюта','Продажи','Дивиденды','РЕПО','Погашения','Купоны','Прочие выплаты'],Array.from(totals,([cur,t])=>[cur,...t.map((v,i)=>forms[[0,1,2,0,1,1][i]]?v:'')]),[0,1,2].some(k=>blocked.has(k)));
+ data.forEach((rows,k)=>{
+ if(!k){
+ rows[0].push('Контроль');
+ let flags=new Map(issues.filter(o=>o.x.k===0&&o.hard).map(o=>[o.x.r.line,o.msg]));
+ for(let row of rows.slice(1)){
+ let done=row.length===rows[0].length-1;
+ while(row.length<rows[0].length-1)row.push('');
+ row.push(flags.get(row[0])||(done?'Рассчитано':'Нет расчёта FIFO'))
+ }
+ }
+ reports.push({name:names[k],rows,partial:blocked.has(k),lock:false})
+ });
  if(forms[0]){
  put('Продажи',['ISIN','Дата','Валюта','Кол-во','Выручка','Себестоимость','Финрез','Строка'],trades,blocked.has(0));
- put('Партии FIFO',['ISIN','Валюта','Строка продажи','Продажа','Строка прихода','Приход','Списано','Цена','Стоимость'],parts,blocked.has(0));
+ put('Погашения',['ISIN','Дата','Валюта','Кол-во','Выплата','Себестоимость','Финрез','Строка'],redemptions,blocked.has(0));
+ put('Исключено из расчёта',['Строка','ISIN','Дата','Операция','Причина'],excluded);
+ put('Партии FIFO',['ISIN','Валюта','Строка расхода','Дата расхода','Строка прихода','Приход','Списано','Цена','Стоимость'],parts,blocked.has(0));
  put('Портфель',['ISIN','Наименование','Валюта','Остаток','Стоимость','Средняя цена FIFO за 1 ЦБ','Статус'],positions,blocked.has(0));
  put('Корпсобытия и переводы',['Строка','Дата','ISIN','Операция','Кол-во','Коэффициент','Цена'],events)
  }
@@ -190,7 +245,12 @@ function analyze(){
  if(forms[0]&&forms[3])put('Сверка',['ISIN','Движения','Остатки ЦБ','Разница','Статус'],recon);
  put('Замечания',['Уровень','Лист','Строка','ISIN','Описание'],issues.map(({x,hard,msg})=>[hard?'Ошибка':'Проверить',sheets[x.si].title,x.r.line,x.id,msg]));
  put('Журнал правок',['Время UTC','Лист','Строка','Поле','Было','Стало','Основание'],history.map(h=>[h.time,sheets[h.si].title,h.line,h.field,h.before,h.after,h.note]));
- return {reports,issues,bad,blocked,recon}
+ if(forms[0]){
+ kgd.sort((a,b)=>a[0]-b[0]);
+ put('КГД - операции',['№','Операция','Дата сделки','Время','ISIN','ИИН','Валюта','Количество','Цена из ФИ','Сумма','Поставка','Комиссия брокера','Валюта комиссии','НКД','Рынок','Тип','Строка ФИ'],kgd.map(([line,...v],i)=>[i+1,...v,line]),true);
+ if(from)put('КГД - начало периода',['№','ISIN','ИИН','Валюта','Количество','Цена','Стоимость','Рынок из ФИ','Контроль'],Array.from(opening).filter(([id,z])=>z.qty!==0).map(([id,z],i)=>[i+1,id,'',z.cur||'',z.qty,z.valid&&z.qty>0?round(z.cost/z.qty):'',z.valid&&z.qty>0?z.cost:'',Array.from(z.market).join(', '),z.valid&&z.qty>0?'Расчёт FIFO':'Сверить партии']),true)
+ }
+ return {reports,issues,bad,blocked,recon,excluded}
 }
 const btn=(label,js,cls='',off=false)=>'<button class="'+cls+'" onclick="'+esc(js)+'" '+(off?'disabled':'')+'>'+label+'</button>';
 function choose(append){$('files').onchange=e=>load([...e.target.files],append);$('files').click()}
@@ -220,7 +280,7 @@ function refresh(){
  html=table(['Строка','Форма','ISIN','Проверка'],rows.slice(page*60,page*60+60).map(({x,msg,hard})=>'<tr class="'+(hard?'error':'warning')+'"><td>'+btn(x.r.line+' ✎','edit('+x.si+','+x.ri+')')+'</td><td>'+names[x.k]+'</td><td>'+esc(x.id)+'</td><td>'+esc(msg)+'</td></tr>'),true)+controls
  }else{
  let t=result.reports[report],rows=t.rows.slice(1).filter(match),controls=pager(rows.length);
- html='<h2>'+t.name+'</h2>'+(t.lock?'<div class="bad">Предварительный просмотр. Итоги неполные, выгрузка заблокирована.</div>':'')+table(t.rows[0],rows.slice(page*60,page*60+60))+controls
+ html='<h2>'+t.name+'</h2>'+(t.partial?'<div class="warn">Рабочая выгрузка. Сверьте замечания и незаполненные поля перед использованием.</div>':'')+table(t.rows[0],rows.slice(page*60,page*60+60))+controls
  }
  $('rows').innerHTML=html
 }
@@ -240,6 +300,7 @@ function render(next){
  let form=active(),bal=form[3];
  html+='<div class="bar">'+(step===0?btn('Добавить Excel','choose(true)')+btn('Заменить','choose(false)')+'<label>С <input type="date" value="'+from+'" onchange="setPeriod(0,this.value)"></label><label>По <input type="date" value="'+to+'" onchange="setPeriod(1,this.value)"></label>':'Период · '+(from||'с начала истории')+' — '+(to||'по последнюю операцию'))+'<small>Остатки на '+esc(bal?.asof||'дату из источника')+' · Правок '+history.length+'</small></div>';
  if(!step){
+ html+='<p>В таблицах HS пропускаются служебные примечания и строки «Остатки денежных средств».</p>';
  html+='<p>Сначала проверьте назначение листов. Для FIFO сохраняется история до начала периода. Выберите строку для правки.</p><div class="grid">'+sheets.map((s,i)=>btn(esc(s.title)+'<small>'+esc(s.file)+' · '+s.rows.length+' строк</small><small>'+esc(names[s.kind]||'Исключён')+' · '+esc(s.account||'без счёта')+'</small>','selectSheet('+i+')',tab===i?'active':'')).join('')+'</div>';
  if(skipped.length)html+='<div class="warn">Не распознаны · '+esc(skipped.join(', '))+'</div>';
  if(errors.length)html+='<div class="bad">'+errors.map(esc).join('<br>')+'</div>';
@@ -251,10 +312,11 @@ function render(next){
  html+='<div class="'+(count?'bad':result.issues.length?'warn':'good')+'">Ошибок · '+count+'　 Проверить · '+(result.issues.length-count)+(missing.length?'　 Без данных · '+missing.join(', '):'')+'</div>';
  if(form.some(s=>s&&!s.account))html+='<p>У части листов нет номера счёта. Проверьте принадлежность данных одному клиенту.</p>';
  if(bal&&(!to||!bal.asof||to!==bal.asof))html+='<div class="warn">Проверьте совпадение даты среза и конца периода. Сверка носит справочный характер.</div>';
- if(step===1)html+='<article><h2>Проверка строк</h2><p>Красные строки блокируют зависимые итоги. Жёлтые требуют сверки. Дубли автоматически не удаляются.</p>'+btn('Отменить последнюю правку','undo()','',!history.length);
+ if(count)html+='<div class="warn">Частичный расчёт. Покупок, продаж и погашений за период без расчёта FIFO — '+result.excluded.length+'. Проверьте листы «Исключено из расчёта» и «Замечания».</div>';
+ if(step===1)html+='<article><h2>Проверка строк</h2><p>Красные строки требуют проверки. Операции без подтверждённой себестоимости не входят в финансовый результат. Жёлтые требуют сверки. Дубли автоматически не удаляются.</p>'+btn('Отменить последнюю правку','undo()','',!history.length);
  else{
- html+='<p>FIFO по ISIN в пределах счёта. Внутри даты сохраняется порядок строк Excel. Цена — денежная сумма за единицу. Без комиссий, НКД, курсовой переоценки и налогов. Проверьте единицы цены облигаций и особые операции. Лист КГД служит для сверки и не является формой для подачи.</p>';
- if(step===3)html+='<article><h2>Состав выгрузки</h2><div class="grid">'+result.reports.map((r,i)=>'<label><input type="checkbox" '+(r.lock?'disabled':chosen.has(i)?'checked':'')+' onchange="this.checked?chosen.add('+i+'):chosen.delete('+i+')"> '+r.name+'<small>'+(r.lock?'Исправьте ошибки':r.rows.length-1+' строк')+'</small></label>').join('')+'</div><div class="bar">'+btn('Скачать Excel','download(0)','primary')+btn('CSV','download(1)')+btn('Печать / PDF','download(2)')+'</div><p>Одна книга с выбранными листами. CSV объединяет разделы. Выгрузка включает все строки выбранных отчётов независимо от поиска.</p></article>';
+ html+='<p>FIFO по ISIN в пределах счёта. Внутри даты сохраняется порядок строк Excel. Цена — денежная сумма за единицу. Без комиссий, НКД, курсовой переоценки и налогов. Проверьте единицы цены облигаций и особые операции. Листы КГД для сверки. Укажите начало периода для входящих остатков. ИИН, время, поставка, комиссия брокера и НКД требуют подтверждения. Погашения отмечены S по образцу. Рынок не подтверждает место хранения.</p>';
+ if(step===3)html+='<article><h2>Состав выгрузки</h2><div class="bar">'+btn('Выбрать все','chosen=new Set(result.reports.map((r,i)=>i));render(3)')+btn('Снять выбор','chosen.clear();render(3)')+'</div><div class="grid">'+result.reports.map((r,i)=>'<label><input type="checkbox" '+(r.lock?'disabled':chosen.has(i)?'checked':'')+' onchange="this.checked?chosen.add('+i+'):chosen.delete('+i+')"> '+r.name+'<small>'+((r.rows.length-1)+' строк'+(r.partial?' · проверить':''))+'</small></label>').join('')+'</div><div class="bar">'+btn('Скачать Excel','download(0)','primary')+btn('CSV','download(1)')+btn('Печать / PDF','download(2)')+'</div><p>При частичном расчёте к затронутым отчётам добавляются замечания и исключения. CSV объединяет разделы. Выгрузка включает все строки выбранных отчётов независимо от поиска.</p></article>';
  html+='<article><div class="bar">'+result.reports.map((r,i)=>btn(r.name,'selectReport('+i+')',report===i?'active':'')).join('')+'</div>'
  }
  }
@@ -284,8 +346,11 @@ function download(mode){
  let list=result.reports.filter((r,i)=>chosen.has(i)&&!r.lock);
  if(!list.length)throw Error('Выберите доступный отчёт.');
  let info='Финрез · '+(from||'Начало истории')+' — '+(to||'последняя операция')+' · Остатки на '+(active()[3]?.asof||'дату источника');
- let notes='Для сверки, не для подачи. Без комиссий и налогов. Замечаний: '+result.issues.length+'. Нет форм: '+(names.filter((_,i)=>!active()[i]).join(', ')||'—');
- if(mode===2){$('print').innerHTML=list.map(t=>'<section><h2>'+t.name+'</h2><p>'+esc(info)+'<br>'+esc(notes)+'</p>'+table(t.rows[0],t.rows.slice(1))+'</section>').join('');window.print();$('print').textContent='';return}
+ let notes=(result.blocked.size?'ЧАСТИЧНЫЙ РАСЧЁТ. Исключено операций FIFO за период: '+result.excluded.length+'. ':'')+'Для сверки, не для подачи. Без комиссий и налогов. Замечаний: '+result.issues.length+'. Нет форм: '+(names.filter((_,i)=>!active()[i]).join(', ')||'—');
+ if(result.blocked.size&&list.some(t=>t.partial)){
+ for(let t of result.reports)if(['Исключено из расчёта','Замечания'].includes(t.name)&&!list.includes(t))list.push(t)
+ }
+ if(mode===2){$('print').innerHTML=list.map(t=>'<section><h2>'+t.name+'</h2><p>'+esc(info)+'<br>'+esc(notes)+'</p>'+table(t.rows[0],t.rows.slice(1)).replace('<table>',t.rows[0].length>18?'<table class="wide">':'<table>')+'</section>').join('');window.print();$('print').textContent='';return}
  if(mode===1){
  let quote=x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":'')+String(x??'').replace(/"/g,'""')+'"';
  save('\ufeff'+[[info],[notes],...list.flatMap(t=>[[t.name],...t.rows,[]])].map(r=>r.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8','Fin_rez.csv');return
