@@ -1,0 +1,303 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Финрез · Проверка и отчёты</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142f40;font:15px/1.5 system-ui}header,nav,footer,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{background:#102f3b;color:white;padding:16px 4%}header strong{font-size:21px}header a{color:#cdf3e7}main{margin:auto;max-width:1620px;padding:24px 4%}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd7df;border-radius:8px;padding:9px 13px;max-width:100%}button{font-weight:600;cursor:pointer}button:hover{border-color:#088674}button:disabled{opacity:.45;cursor:default}button.active,.primary{background:#007460;color:white;border-color:#007460}nav{margin-bottom:22px}nav button{flex:auto}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:6px 0 12px}article,.box{padding:18px;border:1px solid #dee6ec;border-radius:14px;background:white;margin:14px 0;min-width:0}small,p{color:#506878}small{font-size:13px}p{margin:8px 0}footer{margin:20px 0}.right{margin-left:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.grid>*{text-align:left;padding:14px;overflow-wrap:anywhere}.grid small{display:block;color:inherit;font-weight:400}.view{max-height:52vh;overflow:auto;margin:12px 0;border:1px solid #e2e9ed;border-radius:8px}table{border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px 12px;text-align:left;border-bottom:1px solid #e3eaef;background:white}th{position:sticky;top:0;background:#e8f0f4;z-index:2}td:first-child,th:first-child{position:sticky;left:0;z-index:1}th:first-child{z-index:3}tr:hover td{background:#eefaf7}td button{padding:3px 8px}.bad,.good,.warn{padding:10px 14px;border-radius:8px;margin:10px 0}.bad,.error td{background:#ffeded;color:#922631}.good,.edited{background:#dcf6ec;color:#006353}.warn,.warning td{background:#fff3d9;color:#814404}.drop{padding:42px 12px;border:2px dashed #8cb8b2;text-align:center;background:#f8fffd;border-radius:13px}.drop.over{background:#d7f4e9}summary{cursor:pointer}label{display:inline-block;margin:5px}input[type=checkbox]{accent-color:#007460}dialog{max-width:min(560px,95vw);border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#10334480}dialog input{width:100%}#notice:empty,#print{display:none}#notice{white-space:pre-line}body{overflow-wrap:anywhere}@media print{header,main,dialog{display:none!important}#print{display:block}section{break-before:page}table{font-size:9px;white-space:normal;table-layout:fixed}th,td{position:static!important;padding:3px;overflow-wrap:anywhere}@page{size:landscape;margin:10mm}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<header><strong>Финрез</strong> / Проверка и отчёты <a href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт ↗</a> <a class="right" href="./" target="_blank" rel="noopener">Классический режим ↗</a></header>
+<main><nav id="steps"></nav><div id="notice" role="alert" class="bad"></div><div id="screen"></div><footer id="actions"></footer>
+<p>Обработка в браузере. Данные текущей вкладки удалятся при обновлении. Сохраняйте проект только в защищённом месте. Классический режим работает отдельно.</p></main>
+<dialog id="editor"></dialog><input id="files" type="file" multiple accept=".xlsx,.xls,.json" hidden><div id="print"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const names=['Движение ФИ','Дивиденды','РЕПО','Остатки ЦБ'], titles=['Исходные данные','Проверка','Расчёт FIFO','Отчёты'];
+const norm=x=>String(x??'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').replace(/:$/,'');
+const patterns={isin:/^isin\b/,qty:/^(количество|кол[. -]?во|остаток)( |,|$|\()/,date:/^дата (торговой операции|транзакции|операции|сделки)$|^дата$/,price:/^цена$|^цена приобретения одной цб$/,cur:/^(код валюты|валюта)$/,op:/^(направление операции|вид операции|тип операции|операция)$/,amount:/^сумма( в валюте)?$/,open:/^объем открытия/,close:/^объем закрытия/,name:/^наименование/,factor:/коэффициент конвертации/};
+const fields=h=>Object.fromEntries(Object.entries(patterns).map(([k,re])=>[k,h.findIndex(x=>re.test(norm(x)))]));
+const required=[['isin','qty','date','price','cur'],['date','amount','cur'],['date','open','close','cur'],['isin','qty']];
+const labels={isin:'ISIN',qty:'Количество',date:'Дата',price:'Цена',cur:'Валюта',amount:'Сумма',open:'Объём открытия',close:'Объём закрытия'};
+const str=x=>String(x??'').trim(),upper=x=>str(x).toUpperCase(),num=x=>str(x)===''?NaN:Number(str(x).replace(/\s/g,'').replace(',','.')),round=x=>Math.round(x*1e9)/1e9;
+function date(x){
+ let s=str(x),m=s.match(/^(\d\d?)[.\/-](\d\d?)[.\/-](\d{4})(?: .*)?$/);
+ if(m)s=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+ if(/^\d{5}(\.\d+)?$/.test(s)){let z=XLSX.SSF.parse_date_code(+s);if(z)s=[z.y,String(z.m).padStart(2,'0'),String(z.d).padStart(2,'0')].join('-')}
+ if(!/^\d{4}-\d\d-\d\d$/.test(s))return '';
+ let d=new Date(s);return isFinite(d)&&d.toISOString().startsWith(s)?s:''
+}
+function parseSheet(ws,title,file){
+ if(!ws['!ref'])return null;
+ let range=XLSX.utils.decode_range(ws['!ref']);if((range.e.r+1)*(range.e.c+1)>6000000)throw Error('Слишком большая область листа. Удалите лишние пустые строки и столбцы.');
+ let a=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',range:0,raw:true,blankrows:true});
+ let at=a.findIndex(h=>{let c=fields(h);return c.isin>=0&&(c.qty>=0||c.date>=0)||c.open>=0||c.amount>=0&&c.date>=0||str(h[0])==='№'&&c.date>=0});
+ if(at<0)return null;
+ let h=a[at].map(str),c=fields(h),account='',asof='';
+ for(let r of a.slice(0,at))r.forEach((x,j)=>{let k=norm(x),val=r.slice(j+1).find(v=>str(v));if(k.includes('номер лицевого счета'))account=str(val);if(k.startsWith('по состоянию на'))asof=date(val)});
+ let kind=c.open>=0||/репо|repo/i.test(title)?2:c.amount>=0&&c.qty<0?1:c.qty>=0&&c.date<0?3:c.qty>=0?0:/дивид/i.test(title)?1:-1;
+ if(kind===0&&c.op<0){h.push('Направление операции');for(let row of a.slice(at+1))row.push('')}
+ let rows=[];for(let i=at+1;i<a.length;i++)if(a[i].some(v=>str(v)))rows.push({line:i+1,v:a[i].map(v=>typeof v==='number'?v:str(v))});
+ return {title,file,kind,h,account,asof,rows}
+}
+let sheets=[],history=[],skipped=[],from='',to='',step=0,tab=0,page=0,q='',problems=false,original=false,hidden=new Set(),result=null,chosen=new Set(),report=0,busy=false;
+function values(s,r){return r.v.map((x,j)=>r.edits?.[j]??x)}
+function active(){return names.map((_,k)=>sheets.find(s=>s.kind===k))}
+function structure(){
+ let errors=[],accounts=new Set();
+ for(let s of sheets)if(s.kind>=0){
+ if(s.account)accounts.add(s.account);
+ let missing=required[s.kind].filter(k=>fields(s.h)[k]<0);
+ if(missing.length&&!(s.kind===2&&!s.rows.length))errors.push(s.title+' — нет полей: '+missing.map(k=>labels[k]).join(', '));
+ if(sheets.filter(t=>t.kind===s.kind).length>1)errors.push('Повтор формы «'+names[s.kind]+'». Исключите лишний лист.');
+ }
+ if(accounts.size>1)errors.push('В книге разные лицевые счета. Разделите файлы.');
+ if(!sheets.some(s=>s.kind>=0))errors.push('Назначьте хотя бы одну форму.');
+ if(from&&to&&from>to)errors.push('Начало периода позже окончания.');
+ return [...new Set(errors)]
+}
+async function load(files,append=false){
+ if(!files.length||busy)return;
+ busy=true;$('notice').textContent='';$('actions').textContent='Читаю данные…';
+ try{
+ if(!window.XLSX)throw Error('Не загрузилась библиотека Excel. Проверьте доступ к jsDelivr.');
+ let next=[],ignore=[],log=[],a='',b='';
+ if(files.length===1&&/\.json$/i.test(files[0].name)){
+ let p=JSON.parse(await files[0].text());
+ if(p.format!=='fin-rez-review-1'||!Array.isArray(p.sheets)||!Array.isArray(p.history))throw Error('Нужен проект режима проверки. Старые проекты открываются в классическом режиме.');
+ for(let s of p.sheets){
+ if(!Array.isArray(s.h)||!Array.isArray(s.rows)||!Number.isInteger(s.kind)||s.kind< -1||s.kind>3||s.rows.some(r=>!Array.isArray(r.v)||!Number.isInteger(r.line)))throw Error('Повреждён проект');
+ s.asof=date(s.asof)
+ }
+ next=p.sheets;log=p.history;a=date(p.from);b=date(p.to);ignore=Array.isArray(p.skipped)?p.skipped:[];append=false
+ }else for(let f of files){
+ if(!/\.xlsx?$/i.test(f.name))throw Error('Выберите Excel или один JSON-проект.');
+ let wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:false});
+ if(wb.Workbook?.WBProps?.date1904)throw Error('Книга с системой дат 1904. Сохраните копию с системой дат 1900.');
+ for(let t of wb.SheetNames){let s=parseSheet(wb.Sheets[t],t,f.name);if(s)next.push(s);else ignore.push(f.name+' / '+t)}
+ }
+ if(!next.length)throw Error('Нет распознанных таблиц. Проверьте заголовки ISIN ЦБ, количество, дату транзакции или объём открытия.');
+ if(sheets.length&&!append&&!confirm('Заменить текущий проект? Несохранённые изменения будут потеряны.'))return;
+ if(append){sheets.push(...next);skipped.push(...ignore)}else{sheets=next;history=log;from=a;to=b;skipped=ignore}
+ tab=0;resetView();invalidate();render(0)
+ }catch(e){$('notice').textContent=e.message}finally{busy=false;$('files').value='';footer()}
+}
+function resetView(){page=0;q='';problems=false;original=false;hidden.clear()}
+function invalidate(){result=null;chosen.clear();report=0}
+function analyze(){
+ let issues=[],events=[],parts=[],positions=[],trades=[],recon=[],totals=new Map(),books=new Map(),balances=new Map(),blocked=new Set(),bad=new Map(),data=[],forms=active(),seen=new Set();
+ function issue(x,msg,hard=true){
+ let key=x.si+'-'+x.ri;
+ if(!bad.has(key)||hard)bad.set(key,hard?'error':'warning');
+ issues.push({x,msg,hard});if(hard)blocked.add(x.k)
+ }
+ function add(cur,col,v){if(!totals.has(cur))totals.set(cur,[0,0,0]);let t=totals.get(cur);t[col]=round(t[col]+v)}
+ for(let [k,s] of forms.entries()){
+ if(!s)continue;
+ let c=fields(s.h),si=sheets.indexOf(s);
+ data[k]=[['Строка Excel',...s.h,...(k===0?['Период','Стоимость FIFO','Выручка','Финрез','Остаток шт.','Стоимость остатка']:[])]];
+ let list=s.rows.map((r,ri)=>{
+ let v=values(s,r),d=date(v[c.date]),id=upper(v[c.isin]),cur=upper(v[c.cur]);
+ if(d)v[c.date]=d;
+ for(let field of ['qty','price','amount','open','close'])if(c[field]>=0&&Number.isFinite(num(v[c[field]])))v[c[field]]=num(v[c[field]]);
+ return {si,ri,k,r,v,d,id,cur,qty:num(v[c.qty]),price:num(v[c.price]),op:norm(v[c.op]),name:str(v[c.name])}
+ });
+ if(k===0)list.sort((x,y)=>x.d.localeCompare(y.d)||x.ri-y.ri);
+ for(let [order,x] of list.entries()){x.order=order;
+ let {id,cur,d,qty,price,op,r,v}=x;
+ if(k!==3&&d&&((to&&d>to)||(from&&d<from&&k!==0)))continue;
+ let prior=!!(from&&d&&d<from);
+ let out=[r.line,...v];data[k].push(out);
+ if(k!==3&&!d)issue(x,'Проверьте дату операции');
+ if(k!==3&&!/^[A-Z]{3}$/.test(cur))issue(x,'Нет трёхбуквенного кода валюты');
+ let key=k+JSON.stringify(v.filter((_,j)=>norm(s.h[j])!=='№'));
+ if(seen.has(key))issue(x,'Возможный дубль. Обе строки сохранены',false);seen.add(key);
+ if(k===1||k===2){
+ let amount=k===1?num(v[c.amount]):num(v[c.close])-num(v[c.open]);
+ if(!Number.isFinite(amount))issue(x,'Нет суммы или объёма сделки');else add(cur,k,amount);continue
+ }
+ if(!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id)){issue(x,'Некорректный или пустой ISIN');continue}
+ if(!Number.isFinite(qty)||(!qty&&k===0)){issue(x,'Проверьте количество ЦБ');continue}
+ if(k===3){balances.set(id,round((balances.get(id)||0)+qty));continue}
+ out.push(prior?'История':'Отчёт');
+ if(!books.has(id))books.set(id,{lots:[],head:0,qty:0,cost:0,cur,name:x.name,valid:true,last:x});
+ let b=books.get(id);b.last=x;
+ if(x.paired){out.push('','','',b.qty,b.cost);continue}
+ if(b.cur!==cur){issue(x,'Разные валюты одного ISIN. Требуется сверка');b.valid=false}
+ if(!d||!/^[A-Z]{3}$/.test(cur))b.valid=false;
+ let split=/дробл|сплит|split/.test(op);
+ if(split&&qty<0&&b.valid){
+ let y=list[x.order+1];
+ if(y&&y.id===id&&y.cur===cur&&d===y.d&&y.qty>0&&Number.isFinite(y.qty)&&/дробл|сплит|split/.test(y.op)&&round(b.qty+qty)===0&&b.qty>0){
+ let ratio=y.qty/b.qty;
+ events.push([r.line,d,id,op,qty,ratio,''],[y.r.line,d,id,y.op,y.qty,ratio,round(b.cost/y.qty)]);
+ let total=0;
+ for(let i=b.head;i<b.lots.length;i++){let l=b.lots[i];l.left=i===b.lots.length-1?round(y.qty-total):round(l.left*ratio);total=round(total+l.left);l.price/=ratio}
+ out.push('','','',0,0);
+ b.qty=y.qty;b.last=y;y.paired=true;
+ issue(x,'Дробление: количество × '+round(ratio)+'. Стоимость партий сохранена. Сверьте коэффициент и округление',false);
+ continue
+ }
+ }
+ let special=/корп|дробл|сплит|конвер|обмен|реорган|spin.off|split|погаш|перевод|перенос/.test(op)||!['','0','1'].includes(str(v[c.factor]))&&num(v[c.factor])!==1;
+ if(special){
+ events.push([r.line,d,id,op,qty,v[c.factor]??'',price||'']);
+ issue(x,'Особая операция. Подтвердите перенос стоимости и тип операции перед расчётом');b.valid=false
+ }
+ if(qty>0&&/продаж|списан|sell/.test(op)||qty<0&&/покуп|зачисл|buy/.test(op)){issue(x,'Направление не соответствует знаку количества');b.valid=false}
+ if(!Number.isFinite(price)||price<=0){issue(x,'Нет положительной цены. Коэффициент не заменяет цену');b.valid=false}
+ if(price===1)issue(x,'Цена равна 1. Проверьте основание',false);
+ if(qty<0&&!/продаж|sell|реализац/.test(op)&&!special){issue(x,'Не подтверждена продажа. Уточните направление операции');b.valid=false}
+ if(qty>0&&!/покуп|buy|приобрет/.test(op)&&!special)issue(x,'Проверьте основание поступления и цену',false);
+ b.qty=round(b.qty+qty);
+ if(!b.valid)continue;
+ if(qty>0){b.lots.push({left:qty,price,line:r.line,d});b.cost=round(b.cost+qty*price);out.push('','','',b.qty,b.cost);continue}
+ let left=-qty,cost=0,used=[];
+ while(left>0&&b.head<b.lots.length){
+ let l=b.lots[b.head],take=Math.min(left,l.left);
+ cost+=take*l.price;used.push([id,cur,r.line,d,l.line,l.d,take,l.price,round(take*l.price)]);
+ l.left=round(l.left-take);left=round(left-take);if(!l.left)b.head++
+ }
+ if(left>0){issue(x,'Недостаточно прихода: '+left+' шт. Нужна более ранняя история');b.valid=false;continue}
+ cost=round(cost);b.cost=b.qty?round(b.cost-cost):0;
+ let proceeds=round(-qty*price),profit=round(proceeds-cost);
+ out.push(cost,proceeds,profit,b.qty,b.cost);
+ if(!prior){parts.push(...used);trades.push([id,d,cur,-qty,proceeds,cost,profit,r.line]);add(cur,0,profit)}
+ }
+ }
+ for(let [id,b] of books)if(b.qty!==0)positions.push([id,b.name,b.cur,b.qty,b.valid?b.cost:'',b.valid?round(b.cost/b.qty):'',b.valid?'Рассчитано':'Проверить']);
+ if(forms[0]&&forms[3]){
+ let mismatch=to&&forms[3].asof&&to!==forms[3].asof;
+ for(let id of new Set([...balances.keys(),...books.keys()])){
+ let a=books.get(id)?.qty??0,b=balances.get(id)??0,delta=round(a-b);
+ recon.push([id,a,b,delta,mismatch?'Разные даты':delta?'Расхождение':'Совпадает']);
+ if(delta&&books.has(id))issue(books.get(id).last,'Расхождение с остатком: '+delta+' шт.',false)
+ }
+ }
+ let reports=[];
+ function put(name,h,rows,lock=false){reports.push({name,rows:[h,...rows],lock})}
+ if(forms.slice(0,3).some(Boolean))put('Сводный лист',['Валюта','Результат продаж','Выплаты','РЕПО'],Array.from(totals,([cur,t])=>[cur,...t.map((v,i)=>forms[i]?v:'')]),[0,1,2].some(k=>blocked.has(k)));
+ data.forEach((rows,k)=>reports.push({name:names[k],rows,lock:k===0&&blocked.has(0)}));
+ if(forms[0]){
+ put('Продажи',['ISIN','Дата','Валюта','Кол-во','Выручка','Себестоимость','Финрез','Строка'],trades,blocked.has(0));
+ put('Партии FIFO',['ISIN','Валюта','Строка продажи','Продажа','Строка прихода','Приход','Списано','Цена','Стоимость'],parts,blocked.has(0));
+ put('Портфель',['ISIN','Наименование','Валюта','Остаток','Стоимость','Средняя цена FIFO за 1 ЦБ','Статус'],positions,blocked.has(0));
+ put('Корпсобытия и переводы',['Строка','Дата','ISIN','Операция','Кол-во','Коэффициент','Цена'],events)
+ }
+ if(forms[0]&&forms[3]){
+ put('КГД - данные для сверки',['Дата среза','ISIN','Количество по форме','Расчётное количество','Валюта','Стоимость FIFO','Цена за единицу','Контроль'],recon.map(([id,a,v,delta,status])=>{
+ let b=books.get(id),ok=b?.valid&&a>0&&!delta&&status==='Совпадает'&&forms[3].asof&&forms[3].asof===to;
+ return [forms[3].asof,id,v,a,b?.cur||'',ok?b.cost:'',ok?round(b.cost/a):'',ok?status:'Требуется проверка']
+ }),blocked.has(0)||blocked.has(3));
+ }
+ if(forms[0]&&forms[3])put('Сверка',['ISIN','Движения','Остатки ЦБ','Разница','Статус'],recon);
+ put('Замечания',['Уровень','Лист','Строка','ISIN','Описание'],issues.map(({x,hard,msg})=>[hard?'Ошибка':'Проверить',sheets[x.si].title,x.r.line,x.id,msg]));
+ put('Журнал правок',['Время UTC','Лист','Строка','Поле','Было','Стало','Основание'],history.map(h=>[h.time,sheets[h.si].title,h.line,h.field,h.before,h.after,h.note]));
+ return {reports,issues,bad,blocked,recon}
+}
+const btn=(label,js,cls='',off=false)=>'<button class="'+cls+'" onclick="'+esc(js)+'" '+(off?'disabled':'')+'>'+label+'</button>';
+function choose(append){$('files').onchange=e=>load([...e.target.files],append);$('files').click()}
+function footer(){
+ $('actions').innerHTML=(step?btn('← Назад','render('+(step-1)+')'):'')+(sheets.length?btn('Сохранить проект JSON','saveProject()')+btn('Очистить','clearAll()'):'')+(step<3&&sheets.length?btn(['Проверить данные →','Рассчитать FIFO →','Выбрать отчёты →'][step],'render('+(step+1)+')','primary right',!!structure().length):'')
+}
+function clearAll(){if(confirm('Очистить данные этой вкладки?')){sheets=[];history=[];skipped=[];from=to='';tab=0;invalidate();resetView();render(0)}}
+function table(h,rows,raw=false){
+ return '<div class="view"><table><thead><tr>'+h.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>raw?row:'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+}
+function pager(count){
+ let max=Math.max(0,Math.ceil(count/60)-1);page=Math.min(max,page);
+ return '<div class="bar">'+btn('←','page--;refresh()','',!page)+'<small>'+(page+1)+' / '+(max+1)+' · '+count+' строк</small>'+btn('→','page++;refresh()','',page>=max)+'</div>'
+}
+function refresh(){
+ let html='',match=r=>!q||r.some(x=>norm(x).includes(q));
+ if(step===0){
+ let s=sheets[tab],c=fields(s.h),cols=s.h.map((_,i)=>i).filter(i=>!hidden.has(i));
+ let rows=[];s.rows.forEach((r,i)=>{if((!problems||result?.bad.has(tab+'-'+i))&&(!q||match(original?r.v:values(s,r))))rows.push(i)});
+ let controls=pager(rows.length);
+ html=table(['Строка',...cols.map(i=>s.h[i])],rows.slice(page*60,page*60+60).map(i=>{
+ let r=s.rows[i],v=original?r.v:values(s,r);
+ return '<tr class="'+(result?.bad.get(tab+'-'+i)||'')+'"><td>'+btn(r.line+' ✎','edit('+tab+','+i+')')+'</td>'+cols.map(j=>'<td class="'+(r.edits?.[j]!=null?'edited':'')+'">'+esc(j===c.date?date(v[j])||v[j]:v[j])+'</td>').join('')+'</tr>'
+ }),true)+controls
+ }else if(step===1){
+ let rows=result.issues.filter(o=>match([o.x.id,o.msg,o.x.name,sheets[o.x.si].title])&&(!problems||o.hard)),controls=pager(rows.length);
+ html=table(['Строка','Форма','ISIN','Проверка'],rows.slice(page*60,page*60+60).map(({x,msg,hard})=>'<tr class="'+(hard?'error':'warning')+'"><td>'+btn(x.r.line+' ✎','edit('+x.si+','+x.ri+')')+'</td><td>'+names[x.k]+'</td><td>'+esc(x.id)+'</td><td>'+esc(msg)+'</td></tr>'),true)+controls
+ }else{
+ let t=result.reports[report],rows=t.rows.slice(1).filter(match),controls=pager(rows.length);
+ html='<h2>'+t.name+'</h2>'+(t.lock?'<div class="bad">Предварительный просмотр. Итоги неполные, выгрузка заблокирована.</div>':'')+table(t.rows[0],rows.slice(page*60,page*60+60))+controls
+ }
+ $('rows').innerHTML=html
+}
+function selectSheet(i){tab=i;resetView();render(0)}
+function setPeriod(k,val){if(k)to=val;else from=val;invalidate();render(0)}
+function assign(i,k){sheets[i].kind=+k;invalidate();selectSheet(i)}
+function selectReport(i){report=i;page=0;render(step)}
+function render(next){
+ $('notice').textContent='';
+ if(next!==step)resetView();
+ let errors=structure();step=errors.length?0:next;
+ if(step&&!result){result=analyze();chosen=new Set(result.reports.flatMap((r,i)=>!r.lock&&r.rows.length>1&&i<5?[i]:[]))}
+ $('steps').innerHTML=titles.map((x,i)=>btn((i+1)+'　'+x,'render('+i+')',i===step?'active':'',i>0&&errors.length>0)).join('');
+ let html='<div class="bar"><h1>'+titles[step]+'</h1>'+(sheets.length?'<span class="right">Счёт · '+esc(sheets.find(s=>s.account)?.account||'не указан')+'</span>':'')+'</div>';
+ if(!sheets.length)html+='<article><div class="drop" id="drop"><h2>Перетащите сюда книгу Excel или отдельные формы</h2><p>Движение ФИ · Дивиденды и вознаграждения · РЕПО · Остатки ЦБ</p><br>'+btn('Выбрать файлы','choose(false)','primary')+'<p>Excel .xlsx, .xls или сохранённый проект .json</p></div></article><div class="grid"><article><h2>01　Проверьте листы</h2>Сопоставьте формы и выберите период.</article><article><h2>02　Разберите замечания</h2>Исправляйте копию строки с сохранением основания.</article><article><h2>03　Соберите отчёт</h2>Выберите листы для Excel, CSV или печати.</article></div>';
+ else{
+ let form=active(),bal=form[3];
+ html+='<div class="bar">'+(step===0?btn('Добавить Excel','choose(true)')+btn('Заменить','choose(false)')+'<label>С <input type="date" value="'+from+'" onchange="setPeriod(0,this.value)"></label><label>По <input type="date" value="'+to+'" onchange="setPeriod(1,this.value)"></label>':'Период · '+(from||'с начала истории')+' — '+(to||'по последнюю операцию'))+'<small>Остатки на '+esc(bal?.asof||'дату из источника')+' · Правок '+history.length+'</small></div>';
+ if(!step){
+ html+='<p>Сначала проверьте назначение листов. Для FIFO сохраняется история до начала периода. Выберите строку для правки.</p><div class="grid">'+sheets.map((s,i)=>btn(esc(s.title)+'<small>'+esc(s.file)+' · '+s.rows.length+' строк</small><small>'+esc(names[s.kind]||'Исключён')+' · '+esc(s.account||'без счёта')+'</small>','selectSheet('+i+')',tab===i?'active':'')).join('')+'</div>';
+ if(skipped.length)html+='<div class="warn">Не распознаны · '+esc(skipped.join(', '))+'</div>';
+ if(errors.length)html+='<div class="bad">'+errors.map(esc).join('<br>')+'</div>';
+ let s=sheets[tab];
+ if(s.kind===0)html+='<details><summary>Как учесть операции и дробление</summary><p>Для продажи укажите «Продажа» и отрицательное количество. Для дробления одного ISIN нужны две последовательные строки за одну дату и в одной валюте: полное списание и зачисление нового количества. У обеих в направлении должно быть «Дробление». Коэффициент рассчитывается из количества, стоимость переносится по партиям. Не применяйте при денежных компенсациях, смене ISIN или округлении долей.</p></details>';
+ html+='<article><div class="bar"><label>Назначение <select onchange="assign('+tab+',this.value)">'+['Исключить',...names].map((x,i)=>'<option value="'+(i-1)+'" '+(s.kind===i-1?'selected':'')+'>'+x+'</option>').join('')+'</select></label><label><input type="checkbox" '+(original?'checked':'')+' onchange="original=this.checked;refresh()"> Оригинал</label>'+btn('Отменить правку','undo()','',!history.length)+'</div><details><summary>Видимые столбцы</summary>'+s.h.map((x,i)=>'<label><input type="checkbox" '+(!hidden.has(i)?'checked':'')+' onchange="this.checked?hidden.delete('+i+'):hidden.add('+i+');refresh()">'+esc(x)+'</label>').join('')+'</details>'
+ }else{
+ let count=result.issues.filter(o=>o.hard).length,missing=names.filter((_,i)=>!form[i]);
+ html+='<div class="'+(count?'bad':result.issues.length?'warn':'good')+'">Ошибок · '+count+'　 Проверить · '+(result.issues.length-count)+(missing.length?'　 Без данных · '+missing.join(', '):'')+'</div>';
+ if(form.some(s=>s&&!s.account))html+='<p>У части листов нет номера счёта. Проверьте принадлежность данных одному клиенту.</p>';
+ if(bal&&(!to||!bal.asof||to!==bal.asof))html+='<div class="warn">Проверьте совпадение даты среза и конца периода. Сверка носит справочный характер.</div>';
+ if(step===1)html+='<article><h2>Проверка строк</h2><p>Красные строки блокируют зависимые итоги. Жёлтые требуют сверки. Дубли автоматически не удаляются.</p>'+btn('Отменить последнюю правку','undo()','',!history.length);
+ else{
+ html+='<p>FIFO по ISIN в пределах счёта. Внутри даты сохраняется порядок строк Excel. Цена — денежная сумма за единицу. Без комиссий, НКД, курсовой переоценки и налогов. Проверьте единицы цены облигаций и особые операции. Лист КГД служит для сверки и не является формой для подачи.</p>';
+ if(step===3)html+='<article><h2>Состав выгрузки</h2><div class="grid">'+result.reports.map((r,i)=>'<label><input type="checkbox" '+(r.lock?'disabled':chosen.has(i)?'checked':'')+' onchange="this.checked?chosen.add('+i+'):chosen.delete('+i+')"> '+r.name+'<small>'+(r.lock?'Исправьте ошибки':r.rows.length-1+' строк')+'</small></label>').join('')+'</div><div class="bar">'+btn('Скачать Excel','download(0)','primary')+btn('CSV','download(1)')+btn('Печать / PDF','download(2)')+'</div><p>Одна книга с выбранными листами. CSV объединяет разделы. Выгрузка включает все строки выбранных отчётов независимо от поиска.</p></article>';
+ html+='<article><div class="bar">'+result.reports.map((r,i)=>btn(r.name,'selectReport('+i+')',report===i?'active':'')).join('')+'</div>'
+ }
+ }
+ html+='<div class="bar"><input aria-label="Поиск" type="search" placeholder="ISIN, тикер, текст…" value="'+esc(q)+'" oninput="q=norm(this.value);page=0;refresh()">'+(step<2&&result?'<label><input type="checkbox" '+(problems?'checked':'')+' onchange="problems=this.checked;page=0;refresh()"> Только '+(step?'ошибки':'замечания')+'</label>':'')+'</div><div id="rows"></div></article>'
+ }
+ $('screen').innerHTML=html;footer();if(sheets.length)refresh();
+ let drop=$('drop');if(drop){drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');load([...e.dataTransfer.files])}}
+}
+function edit(si,ri){
+ let s=sheets[si],r=s.rows[ri],v=values(s,r),d=$('editor');
+ d.innerHTML='<h2>'+esc(s.title)+' · строка '+r.line+'</h2><p>'+esc(result?.issues.filter(o=>o.x.si===si&&o.x.ri===ri).map(o=>o.msg).join(' • '))+'</p><form><label>Поле <select id="field">'+s.h.map((h,i)=>'<option value="'+i+'">'+esc(h||'Столбец '+(i+1))+'</option>').join('')+'</select></label><p id="before"></p>Новое значение<input id="value" autocomplete="off">Основание<input id="reason" required pattern=".*\\S.*" autocomplete="off"><br><br><button class="primary">Сохранить правку</button> <button type="button" onclick="document.getElementById(\'editor\').close()">Отмена</button></form>';
+ let change=()=>{let j=+$('field').value;$('before').textContent='В файле: '+(r.v[j]||String(r.v[j]??''));$('value').value=v[j]??''};
+ $('field').onchange=change;$('field').value=String(Math.max(0,fields(s.h).price));change();
+ d.querySelector('form').onsubmit=e=>{
+ e.preventDefault();let j=+$('field').value,after=str($('value').value);
+ if(str(v[j])!==after){history.push({si,ri,j,time:new Date().toISOString(),line:r.line,field:s.h[j],before:v[j],after,note:str($('reason').value)});(r.edits??={})[j]=after;invalidate()}
+ d.close();render(step)
+ };d.showModal()
+}
+function undo(){let h=history.pop();if(!h)return;let r=sheets[h.si].rows[h.ri];if(h.before===r.v[h.j])delete r.edits[h.j];else r.edits[h.j]=h.before;invalidate();render(step)}
+function save(content,type,name){
+ let a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([content],{type}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+function saveProject(){save(JSON.stringify({format:'fin-rez-review-1',sheets,history,skipped,from,to}),'application/json','Fin_rez_project.json')}
+function download(mode){
+ try{
+ let list=result.reports.filter((r,i)=>chosen.has(i)&&!r.lock);
+ if(!list.length)throw Error('Выберите доступный отчёт.');
+ let info='Финрез · '+(from||'Начало истории')+' — '+(to||'последняя операция')+' · Остатки на '+(active()[3]?.asof||'дату источника');
+ let notes='Для сверки, не для подачи. Без комиссий и налогов. Замечаний: '+result.issues.length+'. Нет форм: '+(names.filter((_,i)=>!active()[i]).join(', ')||'—');
+ if(mode===2){$('print').innerHTML=list.map(t=>'<section><h2>'+t.name+'</h2><p>'+esc(info)+'<br>'+esc(notes)+'</p>'+table(t.rows[0],t.rows.slice(1))+'</section>').join('');window.print();$('print').textContent='';return}
+ if(mode===1){
+ let quote=x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":'')+String(x??'').replace(/"/g,'""')+'"';
+ save('\ufeff'+[[info],[notes],...list.flatMap(t=>[[t.name],...t.rows,[]])].map(r=>r.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8','Fin_rez.csv');return
+ }
+ let wb=XLSX.utils.book_new();for(let t of list){
+ let ws=XLSX.utils.aoa_to_sheet([[info],[notes],...t.rows]);
+ ws['!cols']=t.rows[0].map((h,j)=>({wch:Math.min(46,Math.max(14,str(h).length+3,...t.rows.slice(1,80).map(r=>str(r[j]).length+2)))}));
+ ws['!autofilter']={ref:'A3:'+XLSX.utils.encode_cell({r:t.rows.length+1,c:t.rows[0].length-1})};
+ XLSX.utils.book_append_sheet(wb,ws,t.name)
+ }
+ XLSX.writeFile(wb,'Fin_rez.xlsx',{compression:true})
+ }catch(e){$('notice').textContent=e.message;window.scrollTo(0,0)}
+}
+render(0)
+</script></html>
