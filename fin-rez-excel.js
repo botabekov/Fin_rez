@@ -474,6 +474,7 @@
     const repoTable = options.repo ? writeTable(book, 'РЕПО', options.repo) : null;
     if (options.balances) writeTable(book, 'Остатки ЦБ', options.balances, options.balanceDate);
     writeSummary(book, options, movementAmounts, dividendTable, repoTable);
+    window.FifoTransfer?.excel(book,options.transfers);
     return book;
   }
 

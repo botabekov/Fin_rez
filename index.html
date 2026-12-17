@@ -977,7 +977,17 @@
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./fin-rez-excel.js" defer></script>
+  <style>
+    #tables-wrapper .fifo-preview { margin:12px 0; padding:12px; background:#f2f8fc; border-left:3px solid #167a73; color:#173751; font-size:13px; line-height:1.5; }
+    .fifo-preview p {margin:4px 0;white-space:normal}
+    .fifo-preview a,.fifo-preview label {margin-right:14px;color:#135a9c}
+    .fifo-preview input {width:90px;padding:5px}
+    #tables-wrapper .fifo-preview table {margin-top:10px;width:100%;table-layout:auto}
+    #tables-wrapper .fifo-preview :is(th,td) {position:static; white-space:nowrap; padding:7px; text-align:right; width:auto;min-width:0;max-width:none; font-size:12px}
+    #tables-wrapper .fifo-preview tbody tr:nth-child(even) td {background:#e5f6f1}
+  </style>
+  <script src="./fifo-transfer.js?v=1" defer></script>
+  <script src="./fin-rez-excel.js?v=transfer1" defer></script>
 <script>
   function clearLegacyFinRezReports() {
     for (const name of ['localStorage', 'sessionStorage']) {
@@ -1647,7 +1657,7 @@ window.addEventListener('keydown', (e) => {
           let cost = previous?.cost ?? 0;
           let first = 0;
           const result = [];
-          for (const [startsGroup, quantity, price, coefficient] of rows) {
+          for (const [startsGroup, quantity, price, coefficient, technical] of rows) {
             if (startsGroup) {
               lots = [];
               first = 0;
@@ -1674,12 +1684,12 @@ window.addEventListener('keydown', (e) => {
               }
               qty = Math.max(0, qty + quantity);
               cost = Math.max(0, cost - movementCost);
-              proceeds = -quantity * unitPrice;
+              if (!technical) proceeds = -quantity * unitPrice;
             }
 
             result.push([
               movementCost ? format(movementCost) : '', proceeds ? format(proceeds) : '',
-              quantity < 0 && (proceeds || movementCost) ? format(proceeds - movementCost) : '',
+              quantity < 0 && !technical && (proceeds || movementCost) ? format(proceeds - movementCost) : '',
               quantity ? String(qty) : null, quantity ? (cost ? format(cost) : '') : null,
               quantity ? (qty > 0 ? format(cost / qty, 6) : '') : null
             ]);
@@ -1727,8 +1737,14 @@ window.addEventListener('keydown', (e) => {
           return Number.isFinite(value) ? value : null;
         }
 
+        function isTickerTransfer(row) {
+          const op=String(row[colDirectionIndex] ?? '');
+          return !/продаж|погашен|покуп/i.test(op) &&
+            /(?:смен|изменени|замен)[а-яё]*\s+(?:торгового кода|тикера|валюты торгов)|техническ[а-яё]*\s+перенос/i.test(op);
+        }
+
         function fifoFields(row) {
-          return [finiteCell(row, colQtyIndex), finiteCell(row, colPriceIndex), finiteCell(row, colCoeffIndex)];
+          return [finiteCell(row, colQtyIndex), finiteCell(row, colPriceIndex), isTickerTransfer(row) ? null : finiteCell(row, colCoeffIndex)];
         }
 
         function calculatePortfolioValues(positions) {
@@ -1741,7 +1757,7 @@ window.addEventListener('keydown', (e) => {
         }
 
         function movementResults(entries) {
-          const rows = entries.map(([row, startsGroup]) => [startsGroup, ...fifoFields(row)]);
+          const rows = entries.map(([row, startsGroup]) => [startsGroup, ...fifoFields(row), isTickerTransfer(row)]);
           return calculateMovements(rows).result;
         }
 
@@ -3216,6 +3232,25 @@ window.addEventListener('keydown', (e) => {
             });
         }
 
+        function transferModels(visible) {
+          const api=window.FifoTransfer;
+          if (!api || !fullData?.length) return [];
+          const order=fullData[0].findIndex(c=>/^(НОМЕР|№)\s*ЗАКАЗА/.test(normalizeKey(c)));
+          const period=yearFilter.value;
+          const end=selectedPosition ? '' : period==='custom' ? dateToInput.value :
+            /^\d{4}$/.test(period) ? period+'-12-31' : '';
+          const cutoff=[api.iso(metaAsOf.value),end].filter(Boolean).sort()[0];
+          return api.collect(fullData,visible,row=>{
+            const isin=api.clean(row[colIsinIndex]);
+            if (!api.rules.some(rule=>rule.isin===isin)) return {isin};
+            return {isin,ticker:api.clean(extractTickerFromName(row[colNameIndex])),
+              market:api.clean(row[colMarketIndex]),currency:api.clean(row[colCurrencyIndex]),
+              qty:finiteCell(row,colQtyIndex),price:finiteCell(row,colPriceIndex),
+              date:api.iso(row[colDateIndex]),op:String(row[colDirectionIndex]??''),
+              order:String(row[order]??'')};
+          },cutoff);
+        }
+
         async function renderTablesByIsin(
           data,
           priceColIndex,
@@ -3346,6 +3381,7 @@ window.addEventListener('keydown', (e) => {
             return value < 0 ? 'movement-loss' : 'movement-gain';
           }
 
+          const pendingModels=transferModels(data);
           function finalizeGroup() {
             if (!table) return;
             if (profitTotals.size) {
@@ -3381,6 +3417,20 @@ window.addEventListener('keydown', (e) => {
             const hasMissingArrival =
               missingArrivalKeys && missingArrivalKeys.has(currentKey);
 
+            const index=pendingModels.findIndex(({rule})=>
+              [rule.isin,rule.isin+'||'+rule.from].includes(currentKey.toUpperCase()));
+            if(index>=0) {
+              const [model]=pendingModels.splice(index,1);
+              const mount=(m,previous)=>{
+                const panel=window.FifoTransfer.panel(m,()=>{
+                  const updated=transferModels(data).find(x=>x.rule===m.rule);
+                  if(updated) mount(updated,panel);
+                });
+                if(previous) previous.replaceWith(panel);
+                else wrapper.appendChild(panel);
+              };
+              mount(model);
+            }
             addNavItem(currentLabel, table, groupHasRed, groupHasYellow, groupHasEditedRed, groupHasEditedYellow, hasMissingArrival, groupHasMultipleTickers);
           }
 
@@ -3694,6 +3744,9 @@ window.addEventListener('keydown', (e) => {
           item.className = 'nav-item';
           item.dataset.search = String(label ?? '').toUpperCase();
           
+          for(const rule of window.FifoTransfer?.rules || []) {
+            if(item.dataset.search.includes(rule.isin)) item.dataset.search+=' '+[rule.from,rule.to,rule.aliases,rule.title].join(' ').toUpperCase();
+          }
           const targetId = tableEl.parentElement.id; 
           item.setAttribute('data-target', targetId);
 
@@ -3770,7 +3823,7 @@ window.addEventListener('keydown', (e) => {
           td.removeAttribute('contenteditable');
           if (currentEditingCell === td) currentEditingCell = null;
 
-          if (!isNaN(colIndex) && colIndex === colNameIndex) {
+          if (!isNaN(colIndex) && [colNameIndex,colCurrencyIndex,colDirectionIndex,colDateIndex,colMarketIndex].includes(colIndex)) {
              computeMissingArrivalInfo(lastData, colIsinIndex, colQtyIndex, colNameIndex);
              
              await renderTablesByIsin(
@@ -4267,6 +4320,7 @@ function attachLongPressEdit(table){
           }
           const copyRows = rows => rows.map(row => row.slice());
           return window.downloadFormattedFinRez({
+            transfers: hasFi ? transferModels(movement) : [],
             movement: hasFi ? copyRows(movement) : null,
             dividends: hasDiv ? copyRows(dividendsDataFull) : null,
             repo: hasRepo ? copyRows(repoDataFull) : null,
