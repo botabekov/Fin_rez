@@ -922,6 +922,8 @@
     .workspace-header .meta-card { padding: 0; background: transparent; border: none; box-shadow: none; }
     .workspace-header .meta-card label { text-transform: none; letter-spacing: 0; font-size: 11px; }
     .workspace-header .meta-card input { padding: 2px 4px; }
+    .workspace-header .portfolio-button { color: var(--primary); border-color: currentColor; gap: 6px; }
+    .workspace-header .portfolio-button[aria-pressed="true"] { color: white; background: #1d4ed8; border-color: #1d4ed8; }
     .workspace-menus, .workspace-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
     .workspace-menu { position: relative; }
     .workspace-menu > summary { display: list-item; list-style-position: inside; }
@@ -1048,6 +1050,11 @@
       </div>
     </div>
     <div class="workspace-menus">
+      <button type="button" class="btn portfolio-button tab-btn-active" data-tab="portfolio" aria-controls="tab-portfolio" aria-pressed="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 4 20 0M12 12v4"/>
+        </svg>Портфель
+      </button>
       <details class="workspace-menu">
         <summary class="btn">Файл и данные</summary>
         <div class="workspace-menu-panel">
@@ -1073,7 +1080,6 @@
 
   <div class="content">
     <div class="tabs">
-      <button class="tab-btn tab-btn-active" data-tab="portfolio">Портфель</button>
       <button class="tab-btn" id="tab-btn-fi" data-tab="fi">Движение инструментов</button>
       <button class="tab-btn" id="tab-btn-dividends" data-tab="dividends" disabled>Дивиденды</button>
       <button class="tab-btn" id="tab-btn-repo" data-tab="repo" disabled>РЕПО</button>
@@ -1373,7 +1379,7 @@ window.addEventListener('keydown', (e) => {
         const cbFileLabel  = document.getElementById('cb-file-label');
         const cbProcessBtn = document.getElementById('cb-process-btn');
 
-        const tabButtons  = document.querySelectorAll('.tab-btn');
+        const tabButtons  = document.querySelectorAll('.tab-btn, .portfolio-button');
         const tabContents = document.querySelectorAll('.tab-content');
         const tabBtnDividends = document.getElementById('tab-btn-dividends');
         const tabBtnRepo      = document.getElementById('tab-btn-repo');
