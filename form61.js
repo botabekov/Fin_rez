@@ -103,17 +103,20 @@
           warnings.add('Проверьте рынки с пометкой «по выплатам». Они подобраны по ISIN.');
         }
       }
+      // OTC is optional for balances only. Keep the organized-market default.
+      const otc = market === 'OTC' || market === 'ОТС';
+      if (otc) market = '';
       if (market && !allowed(market)) continue;
       const ccy = match?.ccy || item.ccy;
       if (useBalances && !match && !Number.isFinite(item.cost) && allowed(market)) warnings.add('Для части остатков нет совпадающей истории FIFO. Сумму приобретения можно указать вручную.');
       const same = !(item.ccy && match?.ccy && item.ccy !== match.ccy);
       if (!same) warnings.add('Для разных валют оценки и себестоимости переоценка не рассчитана.');
-      holdings.push({...item, market, suggested, ccy, cost:same && Number.isFinite(item.cost) ? item.cost : match?.cost,
+      holdings.push({...item, market, suggested, otc, ccy, cost:same && Number.isFinite(item.cost) ? item.cost : match?.cost,
         estimated:match?.estimated, value:same ? item.value : NaN});
     }
     if (holdings.some(h=>h.estimated)) warnings.add('Валюта части лотов определена предварительно. Проверьте её перед выгрузкой.');
     if (holdings.some(h=>!h.market)) warnings.add('Остатки без выбранного рынка не попадут в PDF.');
-    if (!holdings.length && !sales.length && !payments.length) warnings.add('Нет данных по KASE и AIX за этот период.');
+    if (!holdings.length && !sales.length && !payments.length) warnings.add('Нет данных за этот период.');
     return {holdings, sales:sales.sort((a,b)=>a.date.localeCompare(b.date)), payments:payments.sort((a,b)=>a.date.localeCompare(b.date)), warnings};
   }
   window.openForm61 = function(d) {
@@ -133,7 +136,7 @@
     </style>
     <form autocomplete="off">
       <h2 id="f61-title">Фин рез РК · Форма 61</h2>
-      <p>Отчёт по счёту за выбранный период. Включены рынки KASE и AIX.</p>
+      <p>Отчёт по счёту за выбранный период. Сделки и выплаты — KASE и AIX. Для остатков можно вручную выбрать OTC (внебиржевой рынок).</p>
       <div class="fields">
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
@@ -177,9 +180,9 @@
       inputs = data.holdings.map(item => {
         const row = document.createElement('div');
         row.className = 'row';
-        row.innerHTML = '<div><b></b><small></small></div><select aria-label="Рынок"><option value="">Пропуск</option><option>KASE</option><option>AIX</option></select><input aria-label="Валюта" maxlength="3" pattern="[A-Za-z]{3}"><input aria-label="Сумма приобретения" inputmode="decimal"><input aria-label="Оценочная стоимость" inputmode="decimal">';
+        row.innerHTML = '<div><b></b><small></small></div><select aria-label="Рынок"><option value="">Пропуск</option><option>KASE</option><option>AIX</option><option>OTC</option></select><input aria-label="Валюта" maxlength="3" pattern="[A-Za-z]{3}"><input aria-label="Сумма приобретения" inputmode="decimal"><input aria-label="Оценочная стоимость" inputmode="decimal">';
         row.querySelector('b').textContent = item.isin;
-        row.querySelector('small').textContent = d.ticker(item.name) + ' · ' + number(item.qty,0,9) + (item.suggested ? ' · по выплатам' : '');
+        row.querySelector('small').textContent = d.ticker(item.name) + ' · ' + number(item.qty,0,9) + (item.otc ? ' · OTC' : item.suggested ? ' · по выплатам' : '');
         row.title = item.name || '';
         const market = row.querySelector('select'), [ccy,cost,value] = row.querySelectorAll('input');
         market.value = item.market || '';
