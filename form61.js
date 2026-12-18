@@ -81,8 +81,12 @@
     const inRange = item => item.date >= from && item.date <= to;
     const warnings = new Set();
     const groups = new Map(), sales = [], open = [], holdings = [];
-    const payments = d.payouts.filter(p => inRange(p) && allowed(p.market) && /ДИВИДЕНД|КУПОН/.test(d.key(p.action)));
-    if (d.payouts.some(p => inRange(p) && !p.market)) warnings.add('Выплаты без рынка пропущены.');
+    const payments = d.payouts
+      .filter(p => inRange(p) && /ДИВИДЕНД|КУПОН/.test(d.key(p.action)))
+      .map(p => ({...p, market: ['ОТС','OTC'].includes(p.market) ? 'OTC'
+        : ['-', '—', '_ALL'].includes(p.market) ? '' : p.market}));
+    const unknown = payments.filter(p => !p.market).length;
+    if (unknown) warnings.add('Выплаты без рынка (' + unknown + ') включены в PDF с прочерком.');
     if (!d.dividends?.length) warnings.add('Лист выплат отсутствует.');
     for (const m of d.movements) {
       if (m.date > to) continue;
@@ -168,7 +172,7 @@
     </style>
     <form autocomplete="off">
       <h2 id="f61-title">Фин рез РК · Форма 61</h2>
-      <p>Отчёт по счёту за выбранный период. Сделки и выплаты — KASE и AIX. В остатках также доступен OTC (внебиржевой рынок).</p>
+      <p>Отчёт по счёту за выбранный период. Реализации — KASE и AIX. Купоны и дивиденды включены по всем рынкам, в том числе без указания площадки.</p>
       <div class="fields">
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
