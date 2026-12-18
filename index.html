@@ -982,6 +982,7 @@
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="./form61.js" defer></script>
   <script src="./fin-rez-excel.js" defer></script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -1110,6 +1111,7 @@
         <details class="workspace-menu">
           <summary class="btn">Отчёты</summary>
           <div class="workspace-menu-panel">
+            <button class="btn" id="form61-btn" type="button" disabled>1. Фин рез РК · PDF</button>
             <button class="btn" id="year-report-btn" type="button" disabled>Финансовый результат</button>
             <button class="btn" id="four-btn" type="button" disabled>Выгрузить 4 формы</button>
             <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт</a>
@@ -1577,6 +1579,7 @@ window.addEventListener('keydown', (e) => {
               cbData,
               cbAsOfDate
             } = saved);
+            form61Id = '';
             colDirectionIndex = directionColumn(fullData[0]);
             editedCells = new Map(saved.editedCells);
             fileLabel.textContent = saved.filename;
@@ -2127,6 +2130,7 @@ window.addEventListener('keydown', (e) => {
           processBtn.hidden = !hasFile;
           processBtn.disabled = !hasFile || busy;
           resetBtn.disabled = (!hasFile && !hasReport) || busy;
+          document.getElementById('form61-btn').disabled = !hasReport || busy || movementFailed || hasFile;
           document.getElementById('four-btn').disabled = !hasReport || busy || movementFailed;
           exportBtn.hidden = hasFile || !hasReport;
           exportBtn.disabled = !hasData || busy || movementFailed || workbookExporting;
@@ -2399,7 +2403,8 @@ window.addEventListener('keydown', (e) => {
 
               if (!asOf && (key === 'ПО СОСТОЯНИЮ НА' || key.startsWith('ПО СОСТОЯНИЮ НА'))) {
                 const v = findValueRight(rows, r, c);
-                asOf = formatExcelDate(v);
+                const inline = key.match(/ПО СОСТОЯНИЮ НА\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
+                asOf = inline ? inline[1] : formatExcelDate(v);
               }
 
               if (fio && account && asOf) break;
@@ -2992,7 +2997,9 @@ window.addEventListener('keydown', (e) => {
             const row = rows[i];
             for (let j = 0; j < row.length; j++) {
               const cellText = String(row[j] ?? '').trim().toUpperCase();
-              if (cellText === 'ПО СОСТОЯНИЮ НА') {
+              const inline = cellText.match(/^ПО СОСТОЯНИЮ НА\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})/);
+              if (inline) return inline[1];
+              if (cellText === 'ПО СОСТОЯНИЮ НА' || cellText === 'ПО СОСТОЯНИЮ НА:') {
                 labelRow = i; labelCol = j; break;
               }
             }
@@ -3163,6 +3170,13 @@ window.addEventListener('keydown', (e) => {
             reportChanges = [];
             editedCells = new Map();
             setMeta(headerInfo);
+            form61Id = '';
+            for (const line of rowsFi.slice(0, headerIndex)) {
+              const label = line.findIndex(v => /^(ИИН|БИН|ИИН\s*\/\s*БИН)(?:\s|:|$)/.test(normalizeKey(v)));
+              if (label < 0) continue;
+              const id = line.slice(label).join(' ').match(/(?:^|\D)(\d{12})(?!\d)/);
+              if (id) { form61Id = id[1]; break; }
+            }
             fullData = [header, ...dataRowsFi];
             lastData = fullData;
 
@@ -4069,6 +4083,7 @@ function attachLongPressEdit(table){
           fileInput.value        = '';
           selectedFile           = null;
           lastData               = null;
+          form61Id               = '';
           fullData               = null;
           currentEditingCell     = null;
           missingArrivalKeys     = new Set();
@@ -4456,6 +4471,32 @@ function attachLongPressEdit(table){
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;');
         }
+
+        let form61Id = '';
+        const form61Button = document.getElementById('form61-btn');
+        form61Button.addEventListener('click', () => {
+          form61Button.closest('details').open = false;
+          if (!fullData || movementBusy || movementFailed) return;
+          if (!window.openForm61) return showWarning('Не удалось загрузить модуль Формы 61. Обновите страницу.');
+          const splits = splitReceipts();
+          const movements = fullData.slice(1).map(row => ({
+            key: portfolioKey(row), date: reportDate(row[colDateIndex]),
+            isin: normalizeKey(row[colIsinIndex]), name: row[colNameIndex],
+            market: normalizeKey(row[colMarketIndex]), country: row[colCountryIndex],
+            type: row[colTypeIndex], action: row[colDirectionIndex],
+            ccy: lotCurrency(row), estimated: currencyHints.has(row) && !currencyHints.get(row).carried,
+            entry: fifoEntry(row, false, splits)
+          })).filter(m => m.isin && m.date && m.entry.quantity);
+          const period = yearFilter.value;
+          window.openForm61({
+            movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, balances: cbData,
+            date: reportDate, num: parseNumber, key: normalizeKey, ticker: extractTickerFromName,
+            fio: metaFio.value, account: metaAccount.value, id: form61Id,
+            at: reportDate(metaAsOf.value), balanceAt: reportDate(cbAsOfDate),
+            from: period === 'custom' ? dateFromInput.value : /^\d{4}$/.test(period) ? period + '-01-01' : '',
+            to: period === 'custom' ? dateToInput.value : /^\d{4}$/.test(period) ? period + '-12-31' : ''
+          });
+        });
 
         function openYearReport() {
           if (movementBusy || movementFailed) return;
