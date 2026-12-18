@@ -982,7 +982,7 @@
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./form61.js?v=payouts-1" defer></script>
+  <script src="./form61.js?v=repo-empty-1" defer></script>
   <script src="./fin-rez-excel.js" defer></script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -4500,7 +4500,7 @@ function attachLongPressEdit(table){
           })).filter(m => m.isin && m.date && m.entry.quantity);
           const period = yearFilter.value;
           window.openForm61({
-            movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, balances: cbData,
+            movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, repo: repoDataFull, balances: cbData,
             date: reportDate, num: parseNumber, key: normalizeKey, ticker: extractTickerFromName,
             fio: metaFio.value, account: metaAccount.value, id: form61Id,
             keepId: saveForm61Id,

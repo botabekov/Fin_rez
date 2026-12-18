@@ -54,9 +54,9 @@
     fontFiles = {family, fonts, vfs};
     return fontFiles;
   }
-  const showDate = iso => iso ? iso.split('-').reverse().join('.') : '—';
+  const showDate = iso => iso ? iso.split('-').reverse().join('.') : '';
   const number = (n, min = 2, max = min) => Number.isFinite(n)
-    ? n.toLocaleString('ru-RU',{minimumFractionDigits:min, maximumFractionDigits:max}) : '—';
+    ? n.toLocaleString('ru-RU',{minimumFractionDigits:min, maximumFractionDigits:max}) : '';
   const allowed = market => market === 'KASE' || market === 'AIX';
   const distinct = items => [...new Set(items.filter(Boolean))];
   const one = items => distinct(items).length === 1 ? distinct(items)[0] : '';
@@ -81,12 +81,13 @@
     const inRange = item => item.date >= from && item.date <= to;
     const warnings = new Set();
     const groups = new Map(), sales = [], open = [], holdings = [];
+    const repos = d.repos.filter(inRange).sort((a,b)=>a.date.localeCompare(b.date));
     const payments = d.payouts
       .filter(p => inRange(p) && /ДИВИДЕНД|КУПОН/.test(d.key(p.action)))
       .map(p => ({...p, market: ['ОТС','OTC'].includes(p.market) ? 'OTC'
         : ['-', '—', '_ALL'].includes(p.market) ? '' : p.market}));
     const unknown = payments.filter(p => !p.market).length;
-    if (unknown) warnings.add('Выплаты без рынка (' + unknown + ') включены в PDF с прочерком.');
+    if (unknown) warnings.add('Выплаты без рынка (' + unknown + ') включены в PDF без указания площадки.');
     if (!d.dividends?.length) warnings.add('Лист выплат отсутствует.');
     for (const m of d.movements) {
       if (m.date > to) continue;
@@ -151,9 +152,9 @@
         estimated:match?.estimated, value:same ? item.value : NaN});
     }
     if (holdings.some(h=>h.estimated)) warnings.add('Валюта части лотов определена предварительно. Проверьте её перед выгрузкой.');
-    if (holdings.some(h=>!h.market)) warnings.add('Если рынок не указан, в PDF будет прочерк. Чтобы исключить позицию, выберите «Пропуск».');
-    if (!holdings.length && !sales.length && !payments.length) warnings.add('Нет данных за этот период.');
-    return {holdings, sales:sales.sort((a,b)=>a.date.localeCompare(b.date)), payments:payments.sort((a,b)=>a.date.localeCompare(b.date)), warnings};
+    if (holdings.some(h=>!h.market)) warnings.add('Если рынок не указан, ячейка в PDF останется пустой. Чтобы исключить позицию, выберите «Пропуск».');
+    if (!holdings.length && !sales.length && !payments.length && !repos.length) warnings.add('Нет данных за этот период.');
+    return {holdings, repos, sales:sales.sort((a,b)=>a.date.localeCompare(b.date)), payments:payments.sort((a,b)=>a.date.localeCompare(b.date)), warnings};
   }
   window.openForm61 = function(d) {
     const dialog = document.createElement('dialog');
@@ -177,7 +178,7 @@
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
         <label>Лицевой счёт<input name="account" maxlength="50"></label>
-        <label>ИИН / БИН или иной ID<input name="identifier" maxlength="40" placeholder="Без номера в PDF будет —"></label>
+        <label>ИИН / БИН или иной ID<input name="identifier" maxlength="40" placeholder="При наличии"></label>
         <label style="grid-column:1/-1">ФИО или наименование клиента<input name="client" maxlength="200"></label>
       </div>
       <p id="counts61"></p>
@@ -192,9 +193,32 @@
     const box = dialog.querySelector('#positions61'), error = dialog.querySelector('#error61');
     const submit = dialog.querySelector('[type=submit]');
     const cancel = dialog.querySelector('#back61');
+    const repoHeaders = (d.repo?.[0] || []).map(v=>d.key(v).replace(/Ё/g,'Е'));
+    d.repos = (d.repo || []).slice(1).map(row => {
+      const get = (...names) => {
+        for (const name of names) {
+          const index = repoHeaders.indexOf(name);
+          if (index >= 0 && d.key(row[index])) return row[index];
+        }
+      };
+      const action = d.key(get('ТИП ОПЕРАЦИИ','ОПЕРАЦИЯ'));
+      const closed = get('ДАТА ЗАКРЫТИЯ');
+      const opening = d.num(get('ОБЪЕМ ОТКРЫТИЯ В ВАЛЮТЕ','ОБЪЕМ ОТКРЫТИЯ'));
+      const closing = d.num(get('ОБЪЕМ ЗАКРЫТИЯ В ВАЛЮТЕ','ОБЪЕМ ЗАКРЫТИЯ'));
+      const fee = d.num(get('ВОЗНАГРАЖДЕНИЕ В ВАЛЮТЕ'));
+      if (action.includes('ОТКРЫТИ') || (!closed && !action.includes('ЗАКРЫТИ') && !Number.isFinite(closing))) return null;
+      return {
+        date:d.date(closed || get('ДАТА ТРАНЗАКЦИИ','ДАТА ОПЕРАЦИИ')),
+        name:get('НАИМЕНОВАНИЕ (ТИП)','НАИМЕНОВАНИЕ'),
+        qty:d.num(get('КОЛИЧЕСТВО ЦБ','КОЛИЧЕСТВО','КОЛ-ВО ЦБ')),
+        ccy:get('КОД ВАЛЮТЫ','ВАЛЮТА'), market:get('РЫНОК ЦБ','РЫНОК'),
+        country:get('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА'),
+        opening, closing, fee:Number.isFinite(fee) ? fee : closing - opening
+      };
+    }).filter(r=>r?.date);
     d.payouts = table(d.dividends,d);
     d.stocks = table(d.balances,d).filter(r=>r.isin && Number.isFinite(r.qty) && r.qty !== 0);
-    const dates = [...d.movements, ...d.payouts].map(m=>m.date).filter(Boolean).sort();
+    const dates = [...d.movements, ...d.payouts, ...d.repos].map(m=>m.date).filter(Boolean).sort();
     const asOf = d.at || d.balanceAt;
     fields.from.value = d.from || dates[0] || asOf || '';
     fields.to.value = d.to || asOf || dates.at(-1) || '';
@@ -213,7 +237,7 @@
       data = report(d,from,to);
       const count = () => {
         dialog.querySelector('#counts61').textContent = 'Остатки · ' + inputs.filter(i=>i.market.value !== 'skip').length +
-          '      /      Реализации · ' + data.sales.length + '      /      Купоны и дивиденды · ' + data.payments.length;
+          '      /      Реализации · ' + data.sales.length + '      /      Купоны и дивиденды · ' + data.payments.length + ' / РЕПО · ' + data.repos.length;
       };
       if (data.holdings.length) box.innerHTML = '<div class="row titles"><span>Бумага / количество</span><span>Рынок</span><span>Валюта</span><span>Приобретение</span><span>Оценка, сумма</span></div>';
       inputs = data.holdings.map(item => {
@@ -238,14 +262,14 @@
         return {item,market,ccy,cost,value};
       });
       count();
-      dialog.querySelector('#notice61').textContent = [...data.warnings, 'Пустые поля отображаются прочерком. Введите оценку всей позиции в валюте приобретения. Переоценка равна оценке за вычетом себестоимости.'].join(' ');
+      dialog.querySelector('#notice61').textContent = [...data.warnings, 'Введите оценку всей позиции в валюте приобретения. Переоценка равна оценке за вычетом себестоимости.'].join(' ');
     }
     fields.from.onchange = () => {
       fields.to.min = fields.from.value;
       data = report(d,fields.from.value,fields.to.value);
       inputs[0]?.market.onchange();
       if (!inputs.length) render();
-      else dialog.querySelector('#notice61').textContent = [...data.warnings,'Пустые поля отображаются прочерком. Укажите оценку всей позиции в валюте приобретения.'].join(' ');
+      else dialog.querySelector('#notice61').textContent = [...data.warnings,'Укажите оценку всей позиции в валюте приобретения.'].join(' ');
     };
     fields.to.onchange = render;
     render();
@@ -297,7 +321,7 @@
     };
     dialog.showModal();
   };
-  function document61({holdings,sales,payments}, details) {
+  function document61({holdings,sales,payments,repos}, details) {
     const {from,to,client,account,id} = details;
     const timestamp = new Intl.DateTimeFormat('ru-RU', {timeZone:'Asia/Almaty',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date()).replace(',','');
     const rules = { hLineWidth:()=>0.55, vLineWidth:()=>0.55,
@@ -315,9 +339,11 @@
       const total = weights.reduce((s,x)=>s+x,0);
       const body = [labels.map(text=>({text,bold:true, alignment:'center',fontSize:7.35,margin:[0,3,0,3]}))];
       rows.forEach((data,i) => body.push([i+1,...data].map((value,j)=>({
-        text:String(value || '—'), alignment:right.includes(j)?'right':left.includes(j)?'left':'center'
+        text:String(value ?? ''), alignment:right.includes(j)?'right':left.includes(j)?'left':'center'
       }))));
-      if (!rows.length) body.push([{text:'Деректер жоқ / Нет данных',colSpan:labels.length,alignment:'center',margin:[0,4]},...labels.slice(1).map(()=>'')]);
+      if (!rows.length) {
+        for (let i=0; i<3; i++) body.push(labels.map(()=>({text:'\u00a0'})));
+      }
       return {layout:rules, fontSize:7.3, table:{headerRows:1, keepWithHeaderRows:1, dontBreakRows:true,
         widths:weights.map(n=>width*n/total),body}};
     }
@@ -340,7 +366,7 @@
       {text:'Нысан 61 / Форма 61',alignment:'right',margin:[0,13,0,12]},
       {text:'Қазақстан Республикасының ұйымдастырылған бағалы қағаздар нарығында бағалы қағаздарды сатудан түскен капитал өсімінен түскен кіріс туралы ақпарат, оның ішінде әрбір сату бойынша оң және теріс айырмашылықтардың бөлінуі / Сведения по доходу от прироста стоимости при реализации ценных бумаг на организованном рынке ценных бумаг Республики Казахстан, включая расшифровку по положительным и отрицательным разницам по каждой реализации',fontSize:11.2,bold:true,alignment:'center',margin:[32,0,32,16]},
       {layout:'noBorders',fontSize:8.6,table:{widths:[255,'*'],body:meta.map(([key,value])=>[
-        {text:key+':',alignment:'right',bold:true},{text:value||'—',margin:[16,0,0,0],bold:true}
+        {text:key+':',alignment:'right',bold:true},{text:value||'',margin:[16,0,0,0],bold:true}
       ])}},
       heading('Кезең соңындағы қаржы құралдарының қалдығы / Остаток финансовых инструментов на конец периода'),
       grid(['№',h.name,'ISIN',h.market,h.country,'Бағалы қағаздар саны / Количество ЦБ',h.currency,h.cost,
@@ -348,7 +374,7 @@
         [21,207,69,44,63,68,48,89,96,87],
         holdings.map(r=>[r.name,r.isin,r.market,r.country,number(r.qty,0,10),r.ccy,number(r.cost),number(r.value),number(r.value-r.cost)]),[5,7,8,9],[1]),
       {...heading('Қаржы құралдарымен жасалатын операциялар бойынша қаржылық нәтижелер туралы есеп / Отчет о финансовых результатах по операциям с финансовыми инструментами'), pageBreak:'before'},
-      grid(['№',h.date,h.name,h.qty,'Бағасы / Цена операции',h.currency,h.action,h.market,h.type,'ISIN',h.country,h.cost,
+      grid(['№',h.date,h.name,h.qty,'Бағасы / Цена',h.currency,h.action,h.market,h.type,'ISIN',h.country,h.cost,
         'Өткізу сомасы / Сумма реализации','Валютадағы табыс/шығын / Доход/убыток в валюте'],
         [19,51,114,51,62,43,83,40,78,67,59,67,67,64],
         sales.map(r=>[showDate(r.date),r.name,number(r.qty,0,10),number(r.price,6,10),r.ccy,r.action,r.market,r.type,r.isin,r.country,number(r.cost),number(r.proceeds),number(r.profit)]),[3,4,11,12,13],[2,6,8]),
@@ -356,13 +382,19 @@
       grid(['№',h.date,h.name,h.qty,h.currency,h.action,h.market,h.type,'ISIN',h.country,'Валютадағы сома / Сумма в валюте'],
         [20,54,172,70,57,92,49,98,76,68,92],
         payments.map(r=>[showDate(r.date),r.name,number(r.qty,0,10),r.ccy,r.action,r.market,r.type,r.isin,r.country,number(r.amount)]),[3,10],[2,5,7]),
+      heading('РЕПО операциялары бойынша есеп / Отчет по операциям РЕПО'),
+      grid(['№','Жабылу күні / Дата закрытия',h.name,h.qty,h.currency,h.market,h.country,
+        'Ашылу көлемі / Объем открытия','Жабу көлемі / Объем закрытия','Валютадағы сыйақы / Вознаграждение в валюте'],
+        [19,60,160,64,57,52,79,91,91,98],
+        repos.map(r=>[showDate(r.date),r.name,number(r.qty,0,10),r.ccy,r.market,r.country,
+          number(r.opening),number(r.closing),number(r.fee)]),[3,7,8,9],[2]),
       heading('Есепке ескертпелер / Примечания к отчету:'),
       ...notes.map(text=>({text,fontSize:8.6,margin:[0,4,0,6]})),
-      {...heading('Брокердің уәкілетті тұлғаларының қолдары / Подпись уполномоченных лиц брокера:'),pageBreak:'before'},
+      {unbreakable:true,stack:[heading('Брокердің уәкілетті тұлғаларының қолдары / Подпись уполномоченных лиц брокера:'),
       {margin:[10,0,0,0],alignment:'center',fontSize:8,layout:rules,
         table:{widths:[219,110,151],body:['Член Правления – заместитель председателя Правления','Начальник Управления администрирования операций'].map(role=>[
           role+'\n(қол қоюшы лауазымы/должность подписанта)','____________________\n(қолы/подпись)','____________________\n(Т.А.Ә./Ф.И.О.)'
-        ].map(text=>({text,margin:[1,16,1,16]})))}}
+        ].map(text=>({text,margin:[1,16,1,16]})))}}]}
     ];
     return {pageSize:'A4',pageOrientation:'landscape',pageMargins:[22,19,22,24],defaultStyle:{fontSize:9},
       info:{title:'Фин рез РК · Форма 61'}, content,
