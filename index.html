@@ -939,16 +939,18 @@
     .workspace-menu-panel .workspace-destructive { color: var(--danger); }
     .workspace-menu-panel form { margin: 0; }
     .workspace-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px; font-size: 12px; }
-    .workspace-actions, .movement-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex-shrink: 0; padding: 9px 16px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
+    .workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex-shrink: 0; padding: 9px 16px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
     .workspace-actions { position: relative; z-index: 15; }
     .workspace-state { min-width: 0; }
     .workspace-state h1 { margin: 0; font-size: 18px; font-weight: 650; }
     .workspace-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--text-secondary); font-size: 11px; }
     .workspace-caption .file-label { max-width: min(36vw, 300px); }
     .workspace-tools .btn, .workspace-header .btn, .workspace-tools .toolbar-filter select { min-height: 32px; }
-    .movement-toolbar { min-height: 42px; padding-block: 5px; color: var(--text-secondary); font-size: 12px; }
-    #movement-columns-btn { margin-left: auto; }
-    #position-detail:not([hidden]) + .movement-toolbar #nav-toggle-btn { display: none; }
+    .content:not(:has(#tab-fi.tab-content-active)) :is(#movement-columns-btn, #nav-toggle-btn, #movement-history-hint),
+    .content:not(:has(#tab-fi.tab-content-active #position-detail:not([hidden]))) #back-to-portfolio,
+    .content:has(#position-detail:not([hidden])) #nav-toggle-btn { display: none; }
+    .workspace-tools { min-width: 0; }
+    #movement-history-hint { flex-basis: 100%; }
     .movement-group-label { margin: 0; padding: 7px 9px; font-size: 12px; color: var(--text-main); background: var(--bg-surface); }
     .movement-group-label:focus { outline: none; }
     .instrument-detail-layout { flex: 1; min-height: 0; height: auto; }
@@ -972,7 +974,7 @@
       .workspace-header .meta-card:first-child { grid-column: 1 / -1; }
       .workspace-tools { margin-left: 0; }
       .workspace-tools .toolbar-filter { width: auto; }
-      .workspace-actions, .workspace-header, .movement-toolbar { padding-inline: 12px; }
+      .workspace-actions, .workspace-header { padding-inline: 12px; }
       .workspace-caption .file-label { max-width: min(76vw, 300px); }
       .instrument-detail-layout .nav-panel { width: min(82vw, 340px); }
     }
@@ -1096,6 +1098,7 @@
         <div class="workspace-caption">
           <span id="workspace-status" role="status">Выберите Excel</span>
           <span class="file-label" id="file-label">Файл не выбран</span>
+          <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
         </div>
       </div>
       <div class="workspace-tools">
@@ -1108,6 +1111,9 @@
             <input type="date" id="date-to" aria-label="Дата по" disabled />
           </div>
         </div>
+        <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
+        <button class="btn" id="nav-toggle-btn" type="button" aria-controls="nav-panel" aria-expanded="false">Инструменты</button>
+        <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="true" disabled>Основные колонки</button>
         <details class="workspace-menu">
           <summary class="btn">Отчёты</summary>
           <div class="workspace-menu-panel">
@@ -1136,13 +1142,7 @@
     </div>
     <div id="tab-fi" class="tab-content" data-tab="fi" style="flex-direction:column">
       <div id="position-detail" hidden style="padding:8px">
-        <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
         <strong id="position-detail-title"></strong>
-      </div>
-      <div class="movement-toolbar">
-        <button class="btn" id="nav-toggle-btn" type="button" aria-controls="nav-panel" aria-expanded="false">Инструменты</button>
-        <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
-        <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="true" disabled>Основные колонки</button>
       </div>
       <div class="fi-layout instrument-detail-layout">
         <div class="nav-overlay" id="nav-overlay"></div>
