@@ -137,6 +137,7 @@
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(row);
     }
+    const currencyColumn = columns.findIndex(column => column.index === ids.currency) + 1;
     const profitColumn = columns.findIndex(column => column.index === ids.profit) + 1;
     const direction = summaryColumn(header, 'направление операции', 'операция');
     const scope = options.summaryScope ?? {};
@@ -175,6 +176,9 @@
         writeTableRow(sheet, nextRow++, columns, null, true);
         for (const row of group) {
           writeTableRow(sheet, nextRow, columns, row);
+          if (row.currencyNote && currencyColumn) {
+            sheet.getCell(nextRow, currencyColumn).note = row.currencyNote;
+          }
           for (const { field, number } of moneyColumns) {
             const value = summaryNumber(row[field]);
             if (!Number.isFinite(value)) continue;

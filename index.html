@@ -315,6 +315,9 @@
     }
 
     .cell-edit-currency { cursor: text; }
+    td.currency-auto:not([contenteditable])::after {
+      content: 'авто'; display: block; font-size: 10px; opacity: .78;
+    }
 
     #tab-portfolio {
       min-height: 0;
@@ -1737,9 +1740,43 @@ window.addEventListener('keydown', (e) => {
           return Number.isFinite(value) ? value : null;
         }
 
-        function lotCurrency(row) {
+        // Local reference data only. No client positions are sent to KASE.
+        const fundCurrencies = new Map([
+          ['KZPF00000041', {
+            code: 'USD', splitDate: '05.10.2026', ratio: 1000,
+            source: 'https://kase.kz/ru/information/news/show/1577308',
+            navMonth: '04.2021', nav: 1117.65988,
+            navSource: 'https://halykfinance.kz/download/files/pif-reports/report_010421.pdf'
+          }]
+        ]);
+        let currencyHints = new WeakMap();
+
+        function recordedCurrency(row) {
           const code = normalizeKey(row[colCurrencyIndex]);
           return code === normalizeKey(row[colIsinIndex]) ? '' : code;
+        }
+
+        function lotCurrency(row) {
+          return recordedCurrency(row) || currencyHints.get(row)?.code || '';
+        }
+
+        function suggestFundCurrency(row) {
+          const fund = fundCurrencies.get(normalizeKey(row[colIsinIndex]));
+          if (!fund || recordedCurrency(row) || colCurrencyIndex < 0 || !(finiteCell(row, colQtyIndex) > 0)) return;
+          const action = normalizeKey(row[colDirectionIndex]);
+          const market = normalizeKey(row[colMarketIndex]);
+          // KASE trades are quoted in KZT. Only infer cost for non-trade receipts
+          // with a price close to the published USD NAV for the same month.
+          if (!action.includes('ЗАЧИСЛЕНИЕ') || !/Б\/СДЕЛКИ|БЕЗ СДЕЛКИ/.test(action) ||
+              !['', '-', '_ALL', 'NON EXCHANGE', 'OTC'].includes(market)) return;
+          const price = finiteCell(row, colPriceIndex) || finiteCell(row, colCoeffIndex);
+          if (!normalizeKey(row[colDateIndex]).endsWith('.' + fund.navMonth) ||
+              !(price > 0) || Math.abs(price / fund.nav - 1) > 0.05) return;
+          currencyHints.set(row, {
+            code: fund.code, source: fund.source,
+            note: 'Предварительно по ISIN и цене зачисления без сделки. Номинал в USD, торги KASE в KZT. ' +
+              'Сверьте валюту себестоимости с документом о приобретении. ' + fund.source + ' ' + fund.navSource
+          });
         }
 
         function fifoEntry(row, startsGroup, splits) {
@@ -1754,8 +1791,10 @@ window.addEventListener('keydown', (e) => {
         function splitReceipts() {
           const groups = new Map();
           const splits = new Map();
+          currencyHints = new WeakMap();
           const orderIndex = fullData[0].findIndex(title => normalizeKey(title) === 'НОМЕР ЗАКАЗА');
           for (const row of fullData.slice(1)) {
+            suggestFundCurrency(row);
             const action = normalizeKey(row[colDirectionIndex]);
             if (!['СНЯТИЕ ЦБ ПО СПЛИТУ', 'СПИСАНИЕ ЦБ ПО СПЛИТУ', 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ'].includes(action)) continue;
             const isin = normalizeKey(row[colIsinIndex]);
@@ -1783,10 +1822,30 @@ window.addEventListener('keydown', (e) => {
             if (ratio < 2 || Math.abs(before * ratio - after) > 1e-8 || (factor && factor !== ratio)) continue;
             const history = histories.get(portfolioKey(debit));
             const prior = history.slice(0, history.indexOf(debit));
-            const { carry } = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false);
+            let { carry } = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false);
             if (carry.missingQty > 1e-9 || Math.abs(carry.qty - before) > 1e-9 || !carry.lots.length || carry.lots.some(lot => !(lot[1] > 0))) continue;
+            const fund = fundCurrencies.get(normalizeKey(credit[colIsinIndex]));
+            if (fund && fund.ratio === ratio && normalizeKey(credit[colDateIndex]) === fund.splitDate) {
+              // Never prefer a nominal currency over an explicit currency on the event.
+              const explicit = [debit, credit].map(recordedCurrency).filter(Boolean);
+              if (explicit.some(code => code !== fund.code) && prior.some(row => currencyHints.has(row))) {
+                prior.forEach(row => currencyHints.delete(row));
+                carry = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false).carry;
+              }
+              const codes = new Set(carry.lots.map(lot => lot[2]));
+              const [code] = codes;
+              if (codes.size === 1 && /^[A-Z]{3}$/.test(code) &&
+                  [debit, credit].every(row => !recordedCurrency(row) || recordedCurrency(row) === code)) {
+                const inferred = prior.find(row => currencyHints.has(row));
+                const note = inferred ? currencyHints.get(inferred).note :
+                  'Валюта себестоимости перенесена из исходных лотов FIFO при сплите. ' + fund.source;
+                for (const row of [debit, credit]) {
+                  if (!recordedCurrency(row)) currencyHints.set(row, { code, note, source: fund.source, carried: !inferred });
+                }
+              }
+            }
             const lots = carry.lots.map(([qty, price, currency]) =>
-              [qty * ratio, price / ratio, currency || lotCurrency(credit)]);
+              [qty * ratio, price / ratio, currency || lotCurrency(credit) || (fund ? recordedCurrency(debit) : '')]);
             splits.set(credit, { lots, ratio, debit });
           }
           return splits;
@@ -1972,6 +2031,17 @@ window.addEventListener('keydown', (e) => {
             const currency = valuation.hasMissingCurrency ? ' *' : ' ' + valuation.currency;
             costCell.textContent = formatNumberComma(valuation.cost) + currency;
             averageCell.textContent = new Intl.NumberFormat('ru-KZ', { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(valuation.average) + currency;
+            const hint = position.rows.map(row => currencyHints.get(row)).find(item => item?.code === valuation.currency && item?.source);
+            if (hint && !valuation.hasMissingCurrency) {
+              const link = document.createElement('a');
+              link.style.cssText = 'display:block;font-size:11px;color:inherit';
+              link.href = hint.source;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.title = hint.note;
+              link.textContent = hint.carried ? 'Валюта из лотов FIFO · сплит ↗' : 'Валюта предварительная · KASE ↗';
+              costCell.appendChild(link);
+            }
             if (valuation.hasMissingCurrency) {
               const note = document.createElement('small');
               note.style.display = 'block';
@@ -3629,6 +3699,13 @@ window.addEventListener('keydown', (e) => {
                 td.classList.add('cell-edit-currency');
                 td.title = 'Двойной клик для редактирования кода валюты';
               }
+              if (colIndex === colCurrencyIndex && currencyHints.has(row)) {
+                const hint = currencyHints.get(row);
+                td.textContent = hint.code;
+                td.classList.add('currency-auto');
+                td.title = hint.note + ' Для изменения валюты откройте исходное зачисление двойным щелчком.';
+                if (normalizeKey(row[colDirectionIndex]) === 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ') td.classList.remove('cell-edit-currency');
+              }
               if (colIndex === colNameIndex) {
                 td.classList.add('cell-edit-name');
                 td.title = 'Двойной клик для изменения наименования';
@@ -3845,7 +3922,8 @@ window.addEventListener('keydown', (e) => {
             const value = td.textContent.trim();
             if (colIndex === colCurrencyIndex) {
               const currency = value.toUpperCase();
-              if (!currency || /^[A-Z]{3}$/.test(currency)) row[colIndex] = currency;
+              const hint = currencyHints.get(row);
+              if ((!hint || currency !== hint.code) && (!currency || /^[A-Z]{3}$/.test(currency))) row[colIndex] = currency;
               td.textContent = row[colIndex] ?? '';
             } else {
               row[colIndex] = value;
@@ -3856,7 +3934,7 @@ window.addEventListener('keydown', (e) => {
           td.removeAttribute('contenteditable');
           if (currentEditingCell === td) currentEditingCell = null;
 
-          if (!isNaN(colIndex) && colIndex === colNameIndex) {
+          if (!isNaN(colIndex) && (colIndex === colNameIndex || colIndex === colCurrencyIndex)) {
              computeMissingArrivalInfo(lastData, colIsinIndex, colQtyIndex, colNameIndex);
              
              await renderTablesByIsin(
@@ -4340,7 +4418,15 @@ function attachLongPressEdit(table){
           }
           const copyRows = rows => rows.map(row => row.slice());
           return window.downloadFormattedFinRez({
-            movement: hasFi ? copyRows(movement) : null,
+            movement: hasFi ? movement.map(row => {
+              const copy = row.slice();
+              const hint = currencyHints.get(row);
+              if (hint) {
+                copy[colCurrencyIndex] = hint.code;
+                copy.currencyNote = hint.note;
+              }
+              return copy;
+            }) : null,
             dividends: hasDiv ? copyRows(dividendsDataFull) : null,
             repo: hasRepo ? copyRows(repoDataFull) : null,
             balances: hasCb ? copyRows(cbData) : null,
