@@ -1574,6 +1574,7 @@ window.addEventListener('keydown', (e) => {
               cbData,
               cbAsOfDate
             } = saved);
+            colDirectionIndex = directionColumn(fullData[0]);
             editedCells = new Map(saved.editedCells);
             fileLabel.textContent = saved.filename;
             setMeta(saved.meta);
@@ -1652,25 +1653,40 @@ window.addEventListener('keydown', (e) => {
           return value.toFixed(digits).replace('.', ',');
         }
 
-        function calculateMovements(rows, previous = null) {
-          let lots = previous?.lots ?? [];
-          let qty = previous?.qty ?? 0;
-          let cost = previous?.cost ?? 0;
+        function directionColumn(header) {
+          const index = header.findIndex(value => normalizeKey(value) === 'НАПРАВЛЕНИЕ ОПЕРАЦИИ');
+          return index >= 0 ? index : header.findIndex(value => normalizeKey(value) === 'ОПЕРАЦИЯ');
+        }
+
+        function isSaleOrRedemption(row) {
+          const action = normalizeKey(row[colDirectionIndex]);
+          return action === 'ПРОДАЖА' || action === 'ПОГАШЕНИЕ'
+            || action.startsWith('ПЕРЕЧИСЛЕНИЕ ИНСТРУМЕНТОВ ПРИ ПРОДАЖЕ')
+            || action.startsWith('СПИСАНИЕ ИНСТРУМЕНТОВ ПРИ ПОГАШЕНИИ');
+        }
+
+        function calculateMovements(rows, includeResults = true) {
+          let lots = [];
+          let qty = 0;
+          let cost = 0;
+          let missingQty = 0;
           let first = 0;
           const result = [];
-          for (const [startsGroup, quantity, price, coefficient] of rows) {
+          for (const { startsGroup, quantity, unitPrice, realizes, receipts } of rows) {
             if (startsGroup) {
               lots = [];
+              missingQty = 0;
               first = 0;
               qty = 0;
               cost = 0;
             }
-            const unitPrice = price || coefficient || 0;
             let movementCost = 0;
             let proceeds = 0;
             if (quantity > 0) {
-              movementCost = quantity * unitPrice;
-              lots.push([quantity, unitPrice]);
+              for (const lot of receipts) {
+                movementCost += lot[0] * lot[1];
+                lots.push(lot.slice());
+              }
               qty += quantity;
               cost += movementCost;
             } else if (quantity < 0) {
@@ -1683,46 +1699,29 @@ window.addEventListener('keydown', (e) => {
                 remaining -= take;
                 if (lot[0] === 0) first++;
               }
+              missingQty += remaining;
               qty = Math.max(0, qty + quantity);
               cost = Math.max(0, cost - movementCost);
-              proceeds = -quantity * unitPrice;
+              if (realizes) proceeds = -quantity * unitPrice;
             }
 
-            result.push([
+            if (includeResults) result.push([
               movementCost ? format(movementCost) : '', proceeds ? format(proceeds) : '',
-              quantity < 0 && (proceeds || movementCost) ? format(proceeds - movementCost) : '',
+              realizes && (proceeds || movementCost) ? format(proceeds - movementCost) : '',
               quantity ? String(qty) : null, quantity ? (cost ? format(cost) : '') : null,
               quantity ? (qty > 0 ? format(cost / qty, 6) : '') : null
             ]);
           }
-          return { result, carry: { lots: lots.slice(first), qty, cost } };
+          return { result, carry: { lots: lots.slice(first), qty, cost, missingQty } };
         }
 
         function calculatePosition(rows, balanceQty) {
-          const lots = [];
-          let first = 0;
-          let missingQty = 0;
+          const { carry: { lots, missingQty } } = calculateMovements(rows, false);
           const tolerance = 1e-9;
-          for (const [qty, price, coefficient, currency] of rows) {
-            if (!qty) continue;
-            if (qty > 0) {
-              lots.push({ qty, unitPrice: price || coefficient, currency });
-              continue;
-            }
-            let remaining = -qty;
-            while (remaining > 0 && first < lots.length) {
-              const lot = lots[first];
-              const consumed = Math.min(remaining, lot.qty);
-              remaining -= consumed;
-              lot.qty -= consumed;
-              if (lot.qty === 0) first++;
-            }
-            missingQty += remaining;
-          }
           if (balanceQty <= 0 || missingQty > tolerance) {
             return { reason: 'Недостаточно данных о приходе бумаг' };
           }
-          const openLots = lots.slice(first).filter(lot => lot.qty > tolerance);
+          const openLots = lots.filter(([qty]) => qty > tolerance).map(([qty, unitPrice, currency]) => ({ qty, unitPrice, currency }));
           if (!openLots.length || openLots.some(lot => !Number.isFinite(lot.unitPrice) || lot.unitPrice === 0)) {
             return { reason: 'Нет цены по одному или нескольким оставшимся лотам' };
           }
@@ -1738,22 +1737,71 @@ window.addEventListener('keydown', (e) => {
           return Number.isFinite(value) ? value : null;
         }
 
-        function fifoFields(row) {
-          return [finiteCell(row, colQtyIndex), finiteCell(row, colPriceIndex), finiteCell(row, colCoeffIndex)];
+        function lotCurrency(row) {
+          const code = normalizeKey(row[colCurrencyIndex]);
+          return code === normalizeKey(row[colIsinIndex]) ? '' : code;
         }
 
-        function calculatePortfolioValues(positions) {
+        function fifoEntry(row, startsGroup, splits) {
+          const qty = finiteCell(row, colQtyIndex);
+          const unitPrice = finiteCell(row, colPriceIndex) || finiteCell(row, colCoeffIndex) || 0;
+          const receipts = qty > 0 ? splits.get(row)?.lots ?? [[qty, unitPrice, lotCurrency(row)]] : [];
+          return { startsGroup, quantity: qty, unitPrice, realizes: qty < 0 && isSaleOrRedemption(row), receipts };
+        }
+
+        // Match only unambiguous full splits. Use the original unrounded FIFO lots
+        // even if the incoming ticker or the selected reporting period has changed.
+        function splitReceipts() {
+          const groups = new Map();
+          const splits = new Map();
+          const orderIndex = fullData[0].findIndex(title => normalizeKey(title) === 'НОМЕР ЗАКАЗА');
+          for (const row of fullData.slice(1)) {
+            const action = normalizeKey(row[colDirectionIndex]);
+            if (!['СНЯТИЕ ЦБ ПО СПЛИТУ', 'СПИСАНИЕ ЦБ ПО СПЛИТУ', 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ'].includes(action)) continue;
+            const isin = normalizeKey(row[colIsinIndex]);
+            const date = parseExcelDateStr(row[colDateIndex])?.getTime();
+            if (!isin || !Number.isFinite(date)) continue;
+            const key = JSON.stringify([isin, date, normalizeKey(row[orderIndex])]);
+            if (!groups.has(key)) groups.set(key, { date, outgoing: [], incoming: [] });
+            const group = groups.get(key);
+            (action === 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ' ? group.incoming : group.outgoing).push(row);
+          }
+          if (!groups.size) return splits;
+          const histories = new Map();
+          for (const row of fullData.slice(1)) {
+            const key = portfolioKey(row);
+            if (!histories.has(key)) histories.set(key, []);
+            histories.get(key).push(row);
+          }
+          for (const { outgoing, incoming } of [...groups.values()].sort((a, b) => a.date - b.date)) {
+            if (outgoing.length !== 1 || incoming.length !== 1) continue;
+            const [debit] = outgoing, [credit] = incoming;
+            const before = -finiteCell(debit, colQtyIndex), after = finiteCell(credit, colQtyIndex);
+            if (!(before > 0 && after > before)) continue;
+            const ratio = Math.round(after / before);
+            const factor = finiteCell(debit, colCoeffIndex);
+            if (ratio < 2 || Math.abs(before * ratio - after) > 1e-8 || (factor && factor !== ratio)) continue;
+            const history = histories.get(portfolioKey(debit));
+            const prior = history.slice(0, history.indexOf(debit));
+            const { carry } = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false);
+            if (carry.missingQty > 1e-9 || Math.abs(carry.qty - before) > 1e-9 || !carry.lots.length || carry.lots.some(lot => !(lot[1] > 0))) continue;
+            const lots = carry.lots.map(([qty, price, currency]) =>
+              [qty * ratio, price / ratio, currency || lotCurrency(credit)]);
+            splits.set(credit, { lots, ratio, debit });
+          }
+          return splits;
+        }
+
+        function calculatePortfolioValues(positions, splits) {
           return positions.map(position => {
-            const rows = position.reason ? [] : position.rows.map(row => [
-              ...fifoFields(row), String(row[colCurrencyIndex] ?? '').trim().toUpperCase()
-            ]);
+            const rows = position.reason ? [] : position.rows.map(row => fifoEntry(row, false, splits));
             return calculatePosition(rows, position.qty);
           });
         }
 
         function movementResults(entries) {
-          const rows = entries.map(([row, startsGroup]) => [startsGroup, ...fifoFields(row)]);
-          return calculateMovements(rows).result;
+          const splits = splitReceipts();
+          return calculateMovements(entries.map(([row, startsGroup]) => fifoEntry(row, startsGroup, splits))).result;
         }
 
         function storeMovementResults(entries, results) {
@@ -1762,6 +1810,9 @@ window.addEventListener('keydown', (e) => {
             for (let column = 0; column < columns.length; column++) {
               const value = results[index][column];
               if (value !== null) row[columns[column]] = value;
+            }
+            if (row[colProfitIndex] === '' && Number.isInteger(colProfitKztIndex) && colProfitKztIndex >= 0) {
+              row[colProfitKztIndex] = '';
             }
           });
         }
@@ -1848,7 +1899,19 @@ window.addEventListener('keydown', (e) => {
             position.rows.push(row);
           });
 
+          const splits = splitReceipts();
           const reportedPositions = getPortfolioFromBalances(positions);
+          if (!reportedPositions) {
+            for (const [credit, { debit }] of splits) {
+              const source = positions.get(portfolioKey(debit));
+              const target = positions.get(portfolioKey(credit));
+              if (source && target && source !== target && Math.abs(source.qty) < 1e-9 &&
+                  source.rows.at(-1) === debit && target.rows[0] === credit) {
+                target.rows = [...source.rows, ...target.rows];
+                target.merged = true;
+              }
+            }
+          }
           const visiblePositions = reportedPositions ?? [...positions.values()].filter(position => Math.abs(position.qty) >= 1e-9);
           const isinCounts = new Map();
           for (const position of visiblePositions) {
@@ -1859,7 +1922,7 @@ window.addEventListener('keydown', (e) => {
           const count = visiblePositions.length;
           let values;
           try {
-            values = count ? await calculatePortfolioValues(visiblePositions) : [];
+            values = count ? await calculatePortfolioValues(visiblePositions, splits) : [];
           } catch (error) {
             if (job === portfolioJob && generation === reportGeneration) portfolioStatus.textContent = error.message;
             return;
@@ -1880,7 +1943,16 @@ window.addEventListener('keydown', (e) => {
               applyYearFilter();
               switchTab('fi');
             });
-            tr.insertCell().appendChild(button);
+            const nameCell = tr.insertCell();
+            nameCell.appendChild(button);
+            for (const row of position.rows) {
+              const split = splits.get(row);
+              if (!split) continue;
+              const note = document.createElement('small');
+              note.style.display = 'block';
+              note.textContent = 'Сплит 1 к ' + new Intl.NumberFormat('ru-RU').format(split.ratio) + ' · ' + row[colDateIndex];
+              nameCell.appendChild(note);
+            }
             const isinCell = tr.insertCell();
             isinCell.textContent = position.isin;
             const isinCount = isinCounts.get(position.isin.toUpperCase());
@@ -2949,7 +3021,7 @@ window.addEventListener('keydown', (e) => {
             colNameIndex       = findIndexCI('НАИМЕНОВАНИЕ (ТИП)');
             colTypeIndex       = findIndexCI('ТИП ЦБ');
             colCurrencyIndex   = findIndexCI('КОД ВАЛЮТЫ');
-            colDirectionIndex = findIndexCI('НАПРАВЛЕНИЕ ОПЕРАЦИИ');
+            colDirectionIndex  = directionColumn(header);
             colCountryIndex    = findIndexCI('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА');
 
             // Find Transfer Columns
@@ -4365,11 +4437,7 @@ function attachLongPressEdit(table){
             const saleAmount = parseNumber(row[colSaleAmountIndex]);
             if (Number.isNaN(saleAmount) || saleAmount === 0) return;
 
-            const dirVal = colDirectionIndex != null ? String(row[colDirectionIndex]).trim().toLowerCase() : '';
-            const isSale = dirVal.includes('перечисление инструментов при продаже');
-            const isRedemption = dirVal.includes('списание инструментов при погашении цб');
-
-            if (!isSale && !isRedemption) return; 
+            if (!isSaleOrRedemption(row)) return;
 
             const dateStr = colDateIndex != null ? row[colDateIndex] : '';
             const rDate = parseExcelDateStr(dateStr);
