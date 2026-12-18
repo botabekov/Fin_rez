@@ -342,7 +342,8 @@
         text:String(value ?? ''), alignment:right.includes(j)?'right':left.includes(j)?'left':'center'
       }))));
       if (!rows.length) {
-        for (let i=0; i<3; i++) body.push(labels.map(()=>({text:'\u00a0'})));
+        body.push([{text:'Деректер жоқ / Нет данных', colSpan:labels.length, alignment:'center'},
+          ...labels.slice(1).map(()=>({}))]);
       }
       return {layout:rules, fontSize:7.3, table:{headerRows:1, keepWithHeaderRows:1, dontBreakRows:true,
         widths:weights.map(n=>width*n/total),body}};
