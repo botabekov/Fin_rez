@@ -16,10 +16,43 @@
   }
   async function engine() {
     if (!loading) loading = load('pdfmake.min.js','G23ofMOEI98f9UnroUBjDi6Ll55Y5E6bOX4VAMJo0nIbuQRIxzn0g4athUOb58zs')
-      .then(() => load('vfs_fonts.js','pv+tpy6KGI5sKXJDf7oGPdvyVNKYXfAmDYpZ3r3PNP0d13PJQ6YMiiAEndd5sU15'))
       .catch(err => { loading = null; throw err; });
     await loading;
     return window.pdfMake;
+  }
+  let fontFiles;
+  async function reportFonts() {
+    if (fontFiles) return fontFiles;
+    const names = ['TimesNewRomanPSMT','TimesNewRomanPS-BoldMT','TimesNewRomanPS-ItalicMT'];
+    const styles = ['Regular','Bold','Italic'];
+    let files, family;
+    try {
+      const fonts = await window.queryLocalFonts({postscriptNames:names});
+      files = await Promise.all(names.map(async name => {
+        const font = fonts.find(f => f.postscriptName === name);
+        if (!font) throw Error('Missing font');
+        return (await font.blob()).arrayBuffer();
+      }));
+      family = 'Times New Roman';
+    } catch {
+      family = 'Tinos';
+      files = await Promise.all(styles.map(async style => {
+        const response = await fetch('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tinos/Tinos-' + style + '.ttf', {referrerPolicy:'no-referrer'});
+        if (!response.ok) throw Error('Не удалось загрузить шрифт для PDF.');
+        return response.arrayBuffer();
+      }));
+    }
+    const vfs = {};
+    files.forEach((buffer,i) => {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let offset=0; offset<bytes.length; offset+=16384)
+        binary += String.fromCharCode(...bytes.subarray(offset,offset+16384));
+      vfs[styles[i]+'.ttf'] = btoa(binary);
+    });
+    const fonts = {[family]:{normal:'Regular.ttf',bold:'Bold.ttf',italics:'Italic.ttf',bolditalics:'Bold.ttf'}};
+    fontFiles = {family, fonts, vfs};
+    return fontFiles;
   }
   const showDate = iso => iso ? iso.split('-').reverse().join('.') : '—';
   const number = (n, min = 2, max = min) => Number.isFinite(n)
@@ -140,12 +173,14 @@
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
         <label>Лицевой счёт<input name="account" maxlength="50"></label>
-        <label>ИИН / БИН или иной ID<input name="identifier" maxlength="40"></label>
+        <label>ИИН / БИН или иной ID<input name="identifier" maxlength="40" placeholder="Без номера в PDF будет —"></label>
         <label style="grid-column:1/-1">ФИО или наименование клиента<input name="client" maxlength="200"></label>
       </div>
       <p id="counts61"></p>
       <div id="positions61"></div>
       <p id="notice61"></p>
+      <label style="margin-bottom:8px"><input type="checkbox" name="saveId" style="display:inline;width:auto;height:auto"> Сохранить ИИН/БИН в локальной копии отчёта и файле проекта</label>
+      <small>Для Times New Roman разрешите доступ к локальным шрифтам. Если шрифт недоступен, используется Tinos.</small>
       <footer><span role="alert" id="error61"></span><button class="btn" type="button" id="back61">Отмена</button><button class="btn btn-primary" type="submit">Скачать PDF</button></footer>
     </form>`;
     document.body.append(dialog);
@@ -164,6 +199,7 @@
     fields.client.value = d.fio;
     fields.account.value = d.account;
     fields.identifier.value = d.id;
+    fields.saveId.checked = d.keepId;
     let data, inputs;
     function render() {
       const from = fields.from.value, to = fields.to.value;
@@ -234,11 +270,12 @@
       submit.disabled = cancel.disabled = true;
       submit.textContent = 'Формирование…';
       try {
-        const pdf = await engine();
+        const [font,pdf] = await Promise.all([reportFonts(),engine()]);
         const doc = document61(snapshot,details);
+        doc.defaultStyle.font = font.family;
         await new Promise((resolve,reject) => {
           const timer = setTimeout(()=>reject(new Error('PDF не сформирован. Повторите попытку.')),60000);
-          pdf.createPdf(doc).getBlob(blob => {
+          pdf.createPdf(doc, undefined, font.fonts, font.vfs).getBlob(blob => {
             clearTimeout(timer);
             if (!dialog.open) return resolve();
             const a = document.createElement('a');
@@ -249,6 +286,7 @@
             resolve();
           });
         });
+        d.rememberId(details.id, fields.saveId.checked);
         dialog.close();
       } catch (e) { error.textContent = e.message; }
       finally { submit.disabled = cancel.disabled = false; submit.textContent = 'Скачать PDF'; }

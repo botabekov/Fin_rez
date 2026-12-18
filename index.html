@@ -982,7 +982,7 @@
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./form61.js?v=holdings-2" defer></script>
+  <script src="./form61.js?v=times-id-1" defer></script>
   <script src="./fin-rez-excel.js" defer></script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -1515,7 +1515,7 @@ window.addEventListener('keydown', (e) => {
               cbData,
               cbAsOfDate,
               filename: fileLabel.textContent,
-              meta: { fio: metaFio.value, account: metaAccount.value, asOf: metaAsOf.value },
+              meta: { identifier: saveForm61Id ? form61Id : '', fio: metaFio.value, account: metaAccount.value, asOf: metaAsOf.value },
               editedCells: [...editedCells], reportChanges, reportSources
           };
         }
@@ -1579,7 +1579,8 @@ window.addEventListener('keydown', (e) => {
               cbData,
               cbAsOfDate
             } = saved);
-            form61Id = '';
+            form61Id = String(saved.meta?.identifier ?? '');
+            saveForm61Id = !!form61Id;
             colDirectionIndex = directionColumn(fullData[0]);
             editedCells = new Map(saved.editedCells);
             fileLabel.textContent = saved.filename;
@@ -3171,12 +3172,22 @@ window.addEventListener('keydown', (e) => {
             editedCells = new Map();
             setMeta(headerInfo);
             form61Id = '';
-            for (const line of rowsFi.slice(0, headerIndex)) {
-              const label = line.findIndex(v => /^(ИИН|БИН|ИИН\s*\/\s*БИН)(?:\s|:|$)/.test(normalizeKey(v)));
-              if (label < 0) continue;
-              const id = line.slice(label).join(' ').match(/(?:^|\D)(\d{12})(?!\d)/);
-              if (id) { form61Id = id[1]; break; }
+            saveForm61Id = false;
+            const labels = /(?:^|[^А-ЯЁӘІҢҒҮҰҚӨҺ])(?:ИИН|БИН|ЖСН|БСН|IIN|BIN)(?![А-ЯЁӘІҢҒҮҰҚӨҺA-Z])/;
+            const ids = new Set();
+            for (let i = 0; i < headerIndex; i++) {
+              const line = rowsFi[i];
+              const col = line.findIndex(v => labels.test(normalizeKey(v)));
+              if (col < 0) continue;
+              const right = line.slice(col + 1).find(v => normalizeKey(v));
+              const below = i + 1 < headerIndex ? rowsFi[i+1][col] : '';
+              for (const value of [line[col], right, below]) {
+                const raw = String(value ?? '').trim();
+                const number = raw.match(/(?:^|[^\d])(\d(?:[ \u00a0-]?\d){11})(?!\d)/);
+                if (number) { ids.add(number[1].replace(/\D/g,'')); break; }
+              }
             }
+            if (ids.size === 1) form61Id = [...ids][0];
             fullData = [header, ...dataRowsFi];
             lastData = fullData;
 
@@ -4472,7 +4483,7 @@ function attachLongPressEdit(table){
             .replace(/>/g, '&gt;');
         }
 
-        let form61Id = '';
+        let form61Id = '', saveForm61Id = false;
         const form61Button = document.getElementById('form61-btn');
         form61Button.addEventListener('click', () => {
           form61Button.closest('details').open = false;
@@ -4492,6 +4503,8 @@ function attachLongPressEdit(table){
             movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, balances: cbData,
             date: reportDate, num: parseNumber, key: normalizeKey, ticker: extractTickerFromName,
             fio: metaFio.value, account: metaAccount.value, id: form61Id,
+            keepId: saveForm61Id,
+            rememberId(value, keep) { form61Id = value; saveForm61Id = keep; saveLoadedReport(); },
             at: reportDate(metaAsOf.value), balanceAt: reportDate(cbAsOfDate),
             from: period === 'custom' ? dateFromInput.value : /^\d{4}$/.test(period) ? period + '-01-01' : '',
             to: period === 'custom' ? dateToInput.value : /^\d{4}$/.test(period) ? period + '-12-31' : ''
