@@ -103,10 +103,9 @@
           warnings.add('Проверьте рынки с пометкой «по выплатам». Они подобраны по ISIN.');
         }
       }
-      // OTC is optional for balances only. Keep the organized-market default.
       const otc = market === 'OTC' || market === 'ОТС';
-      if (otc) market = '';
-      if (market && !allowed(market)) continue;
+      if (otc) market = 'OTC';
+      if (market && !allowed(market) && !otc) continue;
       const ccy = match?.ccy || item.ccy;
       if (useBalances && !match && !Number.isFinite(item.cost) && allowed(market)) warnings.add('Для части остатков нет совпадающей истории FIFO. Сумму приобретения можно указать вручную.');
       const same = !(item.ccy && match?.ccy && item.ccy !== match.ccy);
@@ -115,7 +114,7 @@
         estimated:match?.estimated, value:same ? item.value : NaN});
     }
     if (holdings.some(h=>h.estimated)) warnings.add('Валюта части лотов определена предварительно. Проверьте её перед выгрузкой.');
-    if (holdings.some(h=>!h.market)) warnings.add('Остатки без выбранного рынка не попадут в PDF.');
+    if (holdings.some(h=>!h.market)) warnings.add('Если рынок не указан, в PDF будет прочерк. Чтобы исключить позицию, выберите «Пропуск».');
     if (!holdings.length && !sales.length && !payments.length) warnings.add('Нет данных за этот период.');
     return {holdings, sales:sales.sort((a,b)=>a.date.localeCompare(b.date)), payments:payments.sort((a,b)=>a.date.localeCompare(b.date)), warnings};
   }
@@ -136,7 +135,7 @@
     </style>
     <form autocomplete="off">
       <h2 id="f61-title">Фин рез РК · Форма 61</h2>
-      <p>Отчёт по счёту за выбранный период. Сделки и выплаты — KASE и AIX. Для остатков можно вручную выбрать OTC (внебиржевой рынок).</p>
+      <p>Отчёт по счёту за выбранный период. Сделки и выплаты — KASE и AIX. В остатках также доступен OTC (внебиржевой рынок).</p>
       <div class="fields">
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
@@ -173,20 +172,23 @@
       box.replaceChildren();
       data = report(d,from,to);
       const count = () => {
-        dialog.querySelector('#counts61').textContent = 'Остатки · ' + inputs.filter(i=>i.market.value).length +
+        dialog.querySelector('#counts61').textContent = 'Остатки · ' + inputs.filter(i=>i.market.value !== 'skip').length +
           '      /      Реализации · ' + data.sales.length + '      /      Купоны и дивиденды · ' + data.payments.length;
       };
       if (data.holdings.length) box.innerHTML = '<div class="row titles"><span>Бумага / количество</span><span>Рынок</span><span>Валюта</span><span>Приобретение</span><span>Оценка, сумма</span></div>';
       inputs = data.holdings.map(item => {
         const row = document.createElement('div');
         row.className = 'row';
-        row.innerHTML = '<div><b></b><small></small></div><select aria-label="Рынок"><option value="">Пропуск</option><option>KASE</option><option>AIX</option><option>OTC</option></select><input aria-label="Валюта" maxlength="3" pattern="[A-Za-z]{3}"><input aria-label="Сумма приобретения" inputmode="decimal"><input aria-label="Оценочная стоимость" inputmode="decimal">';
+        row.innerHTML = '<div><b></b><small></small></div><select aria-label="Рынок"><option value="">—</option><option>KASE</option><option>AIX</option><option>OTC</option><option value="skip">Пропуск</option></select><input aria-label="Валюта" maxlength="3" pattern="[A-Za-z]{3}"><input aria-label="Сумма приобретения" inputmode="decimal"><input aria-label="Оценочная стоимость" inputmode="decimal">';
         row.querySelector('b').textContent = item.isin;
         row.querySelector('small').textContent = d.ticker(item.name) + ' · ' + number(item.qty,0,9) + (item.otc ? ' · OTC' : item.suggested ? ' · по выплатам' : '');
         row.title = item.name || '';
         const market = row.querySelector('select'), [ccy,cost,value] = row.querySelectorAll('input');
         market.value = item.market || '';
-        market.onchange = count;
+        market.onchange = () => {
+          for (const field of [ccy,cost,value]) field.disabled = market.value === 'skip';
+          count();
+        };
         ccy.value = item.ccy || '';
         for (const [field,amount] of [[cost,item.cost],[value,item.value]]) {
           field.placeholder = '—';
@@ -215,7 +217,7 @@
       error.textContent = '';
       const holdings = [];
       for (const {item,market,ccy,cost,value} of inputs) {
-        if (!market.value) continue;
+        if (market.value === 'skip') continue;
         for (const input of [cost,value]) {
           if (input.value.trim() && !(d.num(input.value) >= 0 && Number.isFinite(d.num(input.value)))) {
             error.textContent = 'Проверьте сумму по ' + item.isin; input.focus(); return;
