@@ -925,9 +925,9 @@
     .workspace-header .meta-card { padding: 0; background: transparent; border: none; box-shadow: none; }
     .workspace-header .meta-card label { text-transform: none; letter-spacing: 0; font-size: 11px; }
     .workspace-header .meta-card input { padding: 2px 4px; }
-    .workspace-header .portfolio-button { color: var(--primary); border-color: currentColor; gap: 6px; }
-    .workspace-header .portfolio-button[aria-pressed="true"] { color: white; background: #1d4ed8; border-color: #1d4ed8; }
-    .workspace-menus, .workspace-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .workspace-tools .portfolio-button { color: var(--primary); border-color: currentColor; gap: 6px; }
+    .workspace-tools .portfolio-button[aria-pressed="true"] { color: white; background: #1d4ed8; border-color: #1d4ed8; }
+    .workspace-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
     .workspace-menu { position: relative; }
     .workspace-menu > summary { display: list-item; list-style-position: inside; }
     .workspace-menu-panel {
@@ -941,13 +941,14 @@
     .workspace-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px; font-size: 12px; }
     .workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; flex-shrink: 0; padding: 9px 16px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
     .workspace-actions { position: relative; z-index: 15; }
-    .workspace-state { min-width: 0; }
+    .workspace-state { min-width: 0; max-width: 100%; }
     .workspace-state h1 { margin: 0; font-size: 18px; font-weight: 650; }
     .workspace-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--text-secondary); font-size: 11px; }
     .workspace-caption .file-label { max-width: min(36vw, 300px); }
     .workspace-tools .btn, .workspace-header .btn, .workspace-tools .toolbar-filter select { min-height: 32px; }
     .content:not(:has(#tab-fi.tab-content-active)) :is(#movement-columns-btn, #nav-toggle-btn, #movement-history-hint),
     .content:not(:has(#tab-fi.tab-content-active #position-detail:not([hidden]))) #back-to-portfolio,
+    .content:has(#tab-fi.tab-content-active #position-detail:not([hidden])) .portfolio-button,
     .content:has(#position-detail:not([hidden])) #nav-toggle-btn { display: none; }
     .workspace-tools { min-width: 0; }
     #movement-history-hint { flex-basis: 100%; }
@@ -972,15 +973,28 @@
       .workspace-header .meta-bar { flex-basis: 100%; order: 2; border: none; padding: 0; }
       .workspace-header .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .workspace-header .meta-card:first-child { grid-column: 1 / -1; }
-      .workspace-tools { margin-left: 0; }
-      .workspace-tools .toolbar-filter { width: auto; }
+
+
       .workspace-actions, .workspace-header { padding-inline: 12px; }
       .workspace-caption .file-label { max-width: min(76vw, 300px); }
       .instrument-detail-layout .nav-panel { width: min(82vw, 340px); }
     }
-    @media (max-width: 480px) {
-      .workspace-tools, .workspace-menus { position: relative; }
-      .workspace-tools .workspace-menu, .workspace-menus .workspace-menu { position: static; }
+    .workspace-tools .toolbar-filter { width: auto; margin-left: auto; }
+    .workspace-menu:has(#choose-workbook-btn) .workspace-menu-panel { inset-inline: 0 auto; }
+    .workspace-tools > .btn, .workspace-tools summary { white-space: nowrap; }
+    @media (max-width: 1439px) {
+      .workspace-tools { gap: 6px; }
+      .workspace-tools > .btn, .workspace-tools summary { padding-inline: 8px; }
+    }
+    @media (max-width: 1330px) { .workspace-tools .toolbar-filter:has(.custom-date-range.active) label { display:none; } }
+    @media (max-width: 1100px) {
+      .workspace-tools .toolbar-filter label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    }
+    @media (max-width: 960px) {
+      .workspace-tools .toolbar-filter { margin-left: 0; max-width: 100%; flex-wrap: wrap; }
+      .workspace-tools { position: relative; }
+      .workspace-tools .workspace-menu { position: static; }
+      .workspace-tools .workspace-menu-panel { max-width: 100%; }
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1055,7 +1069,22 @@
         </div>
       </div>
     </div>
-    <div class="workspace-menus">
+      <div class="workspace-state">
+        <h1 id="workspace-title">Портфель</h1>
+        <div class="workspace-caption">
+          <span id="workspace-status" role="status">Выберите Excel</span>
+          <span class="file-label" id="file-label">Файл не выбран</span>
+          <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
+        </div>
+      </div>
+  </header>
+
+  <div id="warning-bar" class="warning-bar"></div>
+
+  <div class="content">
+    <div class="workspace-actions">
+      <div class="workspace-tools">
+        <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
       <button type="button" class="btn portfolio-button tab-btn-active" data-tab="portfolio" aria-controls="tab-portfolio" aria-pressed="true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
           <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 4 20 0M12 12v4"/>
@@ -1079,32 +1108,15 @@
           </div>
         </div>
       </details>
-    </div>
-  </header>
-
-  <div id="warning-bar" class="warning-bar"></div>
-
-  <div class="content">
-    <div class="workspace-actions">
-      <div class="workspace-state">
-        <h1 id="workspace-title">Портфель</h1>
-        <div class="workspace-caption">
-          <span id="workspace-status" role="status">Выберите Excel</span>
-          <span class="file-label" id="file-label">Файл не выбран</span>
-          <span id="movement-history-hint" hidden>Операции до начала периода показаны для расчёта FIFO.</span>
-        </div>
-      </div>
-      <div class="workspace-tools">
         <div class="toolbar-filter">
           <label for="year-filter">Период отчёта</label>
-          <select id="year-filter" disabled><option value="all">Все доступные годы</option></select>
+          <select id="year-filter" aria-label="Период отчёта" disabled><option value="all">Все доступные годы</option></select>
           <div id="custom-date-range" class="custom-date-range">
             <input type="date" id="date-from" aria-label="Дата с" />
             <span aria-hidden="true">—</span>
             <input type="date" id="date-to" aria-label="Дата по" disabled />
           </div>
         </div>
-        <button class="btn" id="back-to-portfolio" type="button">← Портфель</button>
         <button class="btn" id="nav-toggle-btn" type="button" aria-controls="nav-panel" aria-expanded="false">Инструменты</button>
         <button class="btn" id="movement-columns-btn" type="button" aria-controls="tables-wrapper" aria-pressed="true" disabled>Основные колонки</button>
         <details class="workspace-menu">
