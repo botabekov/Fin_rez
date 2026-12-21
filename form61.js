@@ -84,7 +84,7 @@
     const repos = d.repos.filter(inRange).sort((a,b)=>a.date.localeCompare(b.date));
     const payments = d.payouts
       .filter(p => inRange(p) && /ДИВИДЕНД|КУПОН/.test(d.key(p.action)))
-      .map(p => ({...p, market: ['ОТС','OTC'].includes(p.market) ? 'OTC'
+      .map(p => ({...p, source61:p, market: ['ОТС','OTC'].includes(p.market) ? 'OTC'
         : ['-', '—', '_ALL'].includes(p.market) ? '' : p.market}));
     const unknown = payments.filter(p => !p.market).length;
     if (unknown) warnings.add('Выплаты без рынка (' + unknown + ') включены в PDF без указания площадки.');
@@ -161,7 +161,7 @@
     dialog.id = 'f61';
     dialog.setAttribute('aria-labelledby','f61-title');
     dialog.innerHTML = `<style>
-      #f61{width:min(840px,96vw);max-height:94vh;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:22px;color:var(--text-main);background:var(--bg-surface);margin:auto;font-size:13px}
+      #f61{width:min(960px,96vw);max-height:94vh;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:22px;color:var(--text-main);background:var(--bg-surface);margin:auto;font-size:13px}
       #f61::backdrop{background:#0f172a65} #f61 h2{font-size:19px;margin:0 0 8px}
       #f61 p{line-height:1.45;margin:8px 0 14px} #f61 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
       #f61 label{font-weight:600;display:block} #f61 input,#f61 select{display:block;width:100%;height:32px;color:inherit;background:var(--bg-surface);border:1px solid var(--border);border-radius:5px;padding:5px 7px;margin-top:4px;font:inherit;font-weight:400}
@@ -170,10 +170,24 @@
       #f61 #positions61{max-height:31vh;overflow:auto} #f61 .titles{font-weight:600;position:sticky;top:0;background:var(--bg-surface)}
       #f61 #notice61{color:var(--text-secondary);font-size:12px} #f61 footer{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:15px}
       #f61 #error61{margin-right:auto;color:var(--danger)} #f61 #counts61{font-weight:600;margin-top:17px}
+      #f61 #counts61{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+      #f61 #counts61 [aria-pressed=true]{background:#1d4ed8;color:white;border-color:#1d4ed8}
+      #f61 #positions61 .row{grid-template-columns:32px minmax(220px,2fr) 108px 76px repeat(2,minmax(110px,1fr));min-width:710px}
+      #f61 #positions61[data-section=payments] .row{grid-template-columns:32px 2fr 108px 76px 1fr;min-width:620px}
+      #f61 #positions61 .row>div{overflow-wrap:anywhere}
+      #f61 .omitted>div,#f61 .omitted input:disabled{opacity:.55}
+      #f61 .bulk61{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+      #f61 .bulk61 label{display:flex;align-items:center;gap:8px}
+      #f61 input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#1d4ed8}
+      #f61 #empty61{padding:10px;text-align:center;background:var(--bg-body);border-radius:6px}
+      #f61 #empty61[hidden]{display:none}
+      #f61 .titles{z-index:1}
+      #f61 footer{flex-wrap:wrap}
+      @media(max-width:640px){#f61{padding:12px}#f61 #counts61 .btn{flex:auto}}
     </style>
     <form autocomplete="off">
       <h2 id="f61-title">Фин рез РК · Форма 61</h2>
-      <p>Отчёт по счёту за выбранный период. Реализации — KASE и AIX. Купоны и дивиденды включены по всем рынкам, в том числе без указания площадки.</p>
+      <p>Отметьте строки для PDF. Реализации — KASE и AIX, выплаты — все рынки. Правки действуют только для этой выгрузки и не меняют FIFO или Excel.</p>
       <div class="fields">
         <label>Начало периода<input name="from" type="date" required></label>
         <label>Конец периода<input name="to" type="date" required></label>
@@ -181,7 +195,9 @@
         <label>ИИН / БИН или иной ID<input name="identifier" maxlength="40" placeholder="При наличии"></label>
         <label style="grid-column:1/-1">ФИО или наименование клиента<input name="client" maxlength="200"></label>
       </div>
-      <p id="counts61"></p>
+      <div id="counts61" role="group" aria-label="Разделы PDF"></div>
+      <div class="bulk61"><label><input id="all61" type="checkbox">Все строки раздела</label><button type="button" class="btn" id="reset61">Сбросить правки раздела</button></div>
+      <div id="empty61" hidden>В PDF будет указано «Деректер жоқ / Нет данных»</div>
       <div id="positions61"></div>
       <p id="notice61"></p>
       <label style="margin-bottom:8px"><input type="checkbox" name="saveId" style="display:inline;width:auto;height:auto"> Сохранить ИИН/БИН в локальной копии отчёта и файле проекта</label>
@@ -228,73 +244,152 @@
     fields.account.value = d.account;
     fields.identifier.value = d.id;
     fields.saveId.checked = d.keepId;
-    let data, inputs;
-    function render() {
-      const from = fields.from.value, to = fields.to.value;
-      fields.to.min = from;
-      error.textContent = '';
-      box.replaceChildren();
-      data = report(d,from,to);
-      const count = () => {
-        dialog.querySelector('#counts61').textContent = 'Остатки · ' + inputs.filter(i=>i.market.value !== 'skip').length +
-          '      /      Реализации · ' + data.sales.length + '      /      Купоны и дивиденды · ' + data.payments.length + ' / РЕПО · ' + data.repos.length;
-      };
-      if (data.holdings.length) box.innerHTML = '<div class="row titles"><span>Бумага / количество</span><span>Рынок</span><span>Валюта</span><span>Приобретение</span><span>Оценка, сумма</span></div>';
-      inputs = data.holdings.map(item => {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.innerHTML = '<div><b></b><small></small></div><select aria-label="Рынок"><option value="">—</option><option>KASE</option><option>AIX</option><option>OTC</option><option value="skip">Пропуск</option></select><input aria-label="Валюта" maxlength="3" pattern="[A-Za-z]{3}"><input aria-label="Сумма приобретения" inputmode="decimal"><input aria-label="Оценочная стоимость" inputmode="decimal">';
-        row.querySelector('b').textContent = item.isin;
-        row.querySelector('small').textContent = d.ticker(item.name) + ' · ' + number(item.qty,0,9) + (item.otc ? ' · OTC' : item.suggested ? ' · по выплатам' : '');
-        row.title = item.name || '';
-        const market = row.querySelector('select'), [ccy,cost,value] = row.querySelectorAll('input');
-        market.value = item.market || '';
-        market.onchange = () => {
-          for (const field of [ccy,cost,value]) field.disabled = market.value === 'skip';
-          count();
-        };
-        ccy.value = item.ccy || '';
-        for (const [field,amount] of [[cost,item.cost],[value,item.value]]) {
-          field.placeholder = '—';
-          if (Number.isFinite(amount)) field.value = number(amount);
-        }
-        box.append(row);
-        return {item,market,ccy,cost,value};
-      });
-      count();
-      dialog.querySelector('#notice61').textContent = [...data.warnings, 'Введите оценку всей позиции в валюте приобретения. Переоценка равна оценке за вычетом себестоимости.'].join(' ');
-    }
-    fields.from.onchange = () => {
-      fields.to.min = fields.from.value;
-      data = report(d,fields.from.value,fields.to.value);
-      inputs[0]?.market.onchange();
-      if (!inputs.length) render();
-      else dialog.querySelector('#notice61').textContent = [...data.warnings,'Укажите оценку всей позиции в валюте приобретения.'].join(' ');
+    const sections = {
+      holdings:['Остатки','Приобретение','Оценка, сумма'],
+      sales:['Реализации','Себестоимость','Сумма реализации'],
+      payments:['Купоны и дивиденды','Сумма выплаты'],
+      repos:['РЕПО','Открытие','Закрытие']
     };
-    fields.to.onchange = render;
+    const amounts = {holdings:['cost','value'],sales:['cost','proceeds'],payments:['amount'],repos:['opening','closing']};
+    const keys = Object.keys(sections), drafts = new Map(), tabs = {};
+    let active = 'holdings', data, lists;
+    const all = dialog.querySelector('#all61');
+    const reset = dialog.querySelector('#reset61');
+    const msg = dialog.querySelector('#notice61');
+    const make = (tag, parent, text) => {
+      const el=document.createElement(tag);
+      if(text!=null) el.textContent=text;
+      parent.append(el);
+      return el;
+    };
+    for(const k of keys){
+      const tab=tabs[k]=make('button',dialog.querySelector('#counts61'));
+      tab.type='button'; tab.className='btn'; tab.dataset.section=k;
+      tab.onclick=()=>{active=k; draw();};
+    }
+    function counts(){
+      const missing=lists.payments.filter(x=>x.edit.on&&!x.edit.market).length;
+      const notes=[...data.warnings].filter(t=>!t.startsWith('Выплаты без рынка'));
+      if(missing) notes.push('Выбрано выплат без рынка: '+missing+'. В PDF площадка останется пустой.');
+      if(active==='holdings') notes.push('Укажите оценку всей позиции в валюте приобретения.');
+      msg.textContent=notes.join(' ');
+      for(const k of keys){
+        const n=lists[k].filter(x=>x.edit.on).length;
+        tabs[k].textContent=sections[k][0]+' · '+n+'/'+lists[k].length;
+        tabs[k].setAttribute('aria-pressed',String(active===k));
+        if(active===k){
+          all.checked=n>0 && n===lists[k].length;
+          all.indeterminate=n>0 && n<lists[k].length;
+          all.disabled=reset.disabled=!lists[k].length;
+          dialog.querySelector('#empty61').hidden=!!n;
+        }
+      }
+    }
+    function render(){
+      const from=fields.from.value,to=fields.to.value;
+      fields.to.min=from;
+      data=report(d,from,to);
+      lists={};
+      for(const k of keys){
+        lists[k]=data[k].map((r,i)=>{
+          const key=k==='holdings' ? to+'|'+i+'|'+r.isin : r.source61 || r.entry || r;
+          const init={on:true,market:r.market||'',ccy:r.ccy||''};
+          for(const field of amounts[k]) init[field]=number(r[field]);
+          if(!drafts.has(key)) drafts.set(key,{...init});
+          return {r,init,edit:drafts.get(key)};
+        });
+      }
+
+      draw();
+    }
+    function draw(){
+      error.textContent='';
+      box.replaceChildren();
+      box.scrollTop=box.scrollLeft=0;
+      counts();
+      const k=active;
+      box.dataset.section=k;
+      if(!lists[k].length) return;
+      const title=make('div',box);
+      title.className='row titles';
+      for(const label of ['PDF',k==='holdings'?'Бумага / количество':'Дата / инструмент','Рынок','Валюта',...sections[k].slice(1)]) make('span',title,label);
+      for(const {r,edit,init} of lists[k]){
+        const row=make('div',box);row.className='row';
+        const check=make('input',row);check.type='checkbox';check.checked=edit.on;
+        const label=make('div',row);
+        const name=r.isin||r.name||'Без названия';
+        check.setAttribute('aria-label','Включить в PDF '+name+' '+showDate(r.date));
+        make('b',label,(r.date?showDate(r.date)+' · ':'')+name);
+        make('small',label,[r.isin && d.ticker(r.name),r.action,number(r.qty,0,10),r.suggested?'по выплатам':''].filter(Boolean).join(' · '));
+        label.title=r.name||'';
+        const market=make('select',row);market.setAttribute('aria-label','Рынок');
+        for(const code of new Set(['','KASE','AIX','OTC',init.market])) market.add(new Option(code||'—',code));
+        market.add(new Option('Пропуск','skip'));
+        market.value=edit.on?edit.market:'skip';
+        const controls=[];
+        for(const [j,field] of ['ccy',...amounts[k]].entries()){
+          const el=make('input',row);controls.push(el);
+          el.setAttribute('aria-label',j===0?'Валюта':k==='holdings'?(j===1?'Сумма приобретения':'Оценочная стоимость'):sections[k][j]);
+          el.value=edit[field];el.placeholder='—';
+          if(!j) el.maxLength=3;else el.inputMode='decimal';
+          el.oninput=()=>{edit[field]=el.value;error.textContent='';};
+        }
+        function sync(){
+          check.checked=edit.on;
+          market.value=edit.on?edit.market:'skip';
+          row.classList.toggle('omitted',!edit.on);
+          for(const el of controls) el.disabled=!edit.on;
+        }
+        check.onchange=()=>{edit.on=check.checked;sync();counts();};
+        market.onchange=()=>{
+          edit.on=market.value!=='skip';
+          if(edit.on) edit.market=market.value;
+          sync();counts();
+        };
+        sync();
+      }
+    }
+    all.onchange=()=>{for(const x of lists[active]) x.edit.on=all.checked;draw();};
+    reset.onclick=()=>{for(const x of lists[active]) Object.assign(x.edit,x.init);draw();};
+    fields.from.onchange=fields.to.onchange=render;
     render();
     dialog.onclose = () => dialog.remove();
     cancel.onclick = () => dialog.close();
     dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
     form.onsubmit = async event => {
       event.preventDefault();
-      error.textContent = '';
-      const holdings = [];
-      for (const {item,market,ccy,cost,value} of inputs) {
-        if (market.value === 'skip') continue;
-        for (const input of [cost,value]) {
-          if (input.value.trim() && !(d.num(input.value) >= 0 && Number.isFinite(d.num(input.value)))) {
-            error.textContent = 'Проверьте сумму по ' + item.isin; input.focus(); return;
+      error.textContent='';
+      const snapshot={};
+      for(const k of keys){
+        snapshot[k]=[];
+        for(const [i,{r,edit,init}] of lists[k].entries()){
+          if(!edit.on) continue;
+          const changed=f=>edit[f]!==init[f];
+          const fail=(text,index)=>{
+            active=k;draw();
+            error.textContent=text+' · '+(r.isin||r.name||'строка '+(i+1));
+            box.children[i+1].querySelectorAll('input')[index].focus();
+          };
+          const out={...r,market:edit.market,ccy:d.key(edit.ccy)};
+          const money=amounts[k];
+          for(const [j,f] of money.entries()){
+            if(!changed(f)) continue;
+            out[f]=d.num(edit[f]);
+            if(edit[f].trim() && (!Number.isFinite(out[f]) || (k!=='payments' && out[f]<0))) return fail('Проверьте сумму',j+2);
           }
+          if((out.ccy && !validCcy(out.ccy)) || (!out.ccy && (k==='holdings'||changed('ccy')||money.some(changed)) && money.some(f=>Number.isFinite(out[f])))) return fail('Укажите трёхбуквенный код валюты',1);
+          if(init.ccy && out.ccy!==init.ccy && money.some(f=>Number.isFinite(r[f])&&!changed(f))){
+            if(!window.confirm('Валюта изменена с '+init.ccy+' на '+out.ccy+' для '+(r.isin||r.name)+'. Суммы не конвертировались. Подтвердить исправление кода валюты?')) return fail('Проверьте валюту и суммы',1);
+          }
+          if(money.some(changed)){
+            if(k==='sales') out.profit=out.proceeds-out.cost;
+            if(k==='repos') out.fee=out.closing-out.opening;
+          }
+          snapshot[k].push(out);
         }
-        if ((cost.value || value.value) && !ccy.value.trim()) {
-          error.textContent = 'Укажите валюту по ' + item.isin; ccy.focus(); return;
-        }
-        holdings.push({...item, market:market.value, ccy:d.key(ccy.value), cost:d.num(cost.value), value:d.num(value.value)});
       }
       const from = fields.from.value, to = fields.to.value;
       const details = {from,to,client:fields.client.value.trim(),account:fields.account.value.trim(),id:fields.identifier.value.trim()};
-      const snapshot = {...data, holdings};
       submit.disabled = cancel.disabled = true;
       submit.textContent = 'Формирование…';
       try {
