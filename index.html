@@ -2896,8 +2896,11 @@ window.addEventListener('keydown', (e) => {
             });
         }
 
-        function renderBalanceTicker(td, index, column, isinColumn) {
-          const row = cbData[index];
+        function tickerTable(sheet) {
+          return sheet === 'dividends' ? dividendsDataFull : cbData;
+        }
+
+        function renderReportTicker(td, sheet, row, column, isinColumn) {
           const name = String(row[column] ?? '');
           const ticker = extractTickerFromName(name);
           const suffix = name.includes(',') ? name.slice(name.indexOf(',')) : '';
@@ -2909,23 +2912,32 @@ window.addEventListener('keydown', (e) => {
           button.title = 'Изменить тикер';
           button.setAttribute('aria-label', 'Изменить тикер ' + isin + ' ' + ticker);
           button.onclick = () => {
-            const value = prompt('Тикер в остатках ЦБ · ' + isin, ticker);
+            const value = prompt((sheet === 'dividends' ? 'Тикер выплаты' : 'Тикер в остатках ЦБ') + ' · ' + isin, ticker);
             if (value === null || value.trim() === ticker) return;
             const next = value.trim();
             if (!next || next.length > 80 || /[,\r\n]/.test(next)) {
               alert('Введите тикер длиной до 80 символов без запятых и переносов строк.');
               return;
             }
-            row[column] = next + suffix;
-            recordBalanceChange(index, column, name, isin);
+            const index = tickerTable(sheet).indexOf(row);
+            if (index > 0) changeTicker(sheet, index, column, next + suffix);
           };
           td.replaceChildren(button, suffix);
         }
 
-        function recordBalanceChange(index, column, before, isin, restored = false) {
-          reportChanges.push({sheet:'cb', row:index, column, before, after:cbData[index][column],
-            operation:'Остатки ЦБ · ' + isin, time:new Date().toISOString(), restored});
-          renderSimpleTable(cbTable, cbData, {asOfDate:cbAsOfDate});
+        function changeTicker(sheet, index, column, after, restored = false) {
+          const data = tickerTable(sheet);
+          const row = data[index];
+          const before = row[column] ?? '';
+          const isin = row[data[0].findIndex(h => /^ISIN/i.test(String(h).trim()))];
+          const isDividend = sheet === 'dividends';
+          const date = isDividend ? row[transactionDateColumn(data)] : '';
+          row[column] = after;
+          reportChanges.push({sheet, row:index, column, before, after,
+            operation:[isDividend ? 'Дивиденды' : 'Остатки ЦБ', isin, date].filter(Boolean).join(' · '),
+            time:new Date().toISOString(), restored});
+          if (isDividend) renderSimpleTable(dividendsTable, dividendsData);
+          else renderSimpleTable(cbTable, cbData, {asOfDate:cbAsOfDate});
           updateButtonsState();
           saveLoadedReport();
           if (document.querySelector('.tab-btn-active')?.dataset.tab === 'portfolio') renderPortfolio();
@@ -2938,7 +2950,8 @@ window.addEventListener('keydown', (e) => {
 
           const headerRow = dataTable[0];
           const rowCount  = dataTable.length;
-          const tickerColumn = tableEl === cbTable ? headerRow.findIndex(h => /^Наименование/i.test(String(h).trim())) : -1;
+          const sheet = tableEl === cbTable ? 'cb' : tableEl === dividendsTable ? 'dividends' : null;
+          const tickerColumn = sheet ? headerRow.findIndex(h => /^Наименование/i.test(String(h).trim())) : -1;
           const isinColumn = headerRow.findIndex(h => /^ISIN/i.test(String(h).trim()));
 
           const visibleCols = [];
@@ -2951,7 +2964,7 @@ window.addEventListener('keydown', (e) => {
                 break;
               }
             }
-            if (hasData) visibleCols.push(col);
+            if (hasData || col === tickerColumn) visibleCols.push(col);
           }
           if (!visibleCols.length) return;
 
@@ -2993,7 +3006,7 @@ window.addEventListener('keydown', (e) => {
               const val = dataTable[i][colIndex];
               td.textContent = (val === undefined || val === null) ? '' : val;
               if (colIndex === tickerColumn && String(dataTable[i][isinColumn] ?? '').trim()) {
-                renderBalanceTicker(td, i, colIndex, isinColumn);
+                renderReportTicker(td, sheet, dataTable[i], colIndex, isinColumn);
               }
               tr.appendChild(td);
             });
@@ -4256,8 +4269,8 @@ function attachLongPressEdit(table){
             ['colPriceIndex', 'colIsinIndex', 'colQtyIndex'].every(key => Number.isInteger(saved[key])) &&
             Array.isArray(saved.editedCells) && saved.editedCells.every(pair => Array.isArray(pair) && pair.length === 2) &&
             (saved.reportChanges === undefined || (Array.isArray(saved.reportChanges) && saved.reportChanges.every(change =>
-              change && Number.isInteger(change.row) && change.row > 0 && change.row < (change.sheet === 'cb' ? saved.cbData : saved.fullData)?.length &&
-              Number.isInteger(change.column) && change.column >= 0 && change.column < (change.sheet === 'cb' ? saved.cbData : saved.fullData)?.[0].length &&
+              change && Number.isInteger(change.row) && change.row > 0 && change.row < (change.sheet === 'dividends' ? saved.dividendsDataFull : change.sheet === 'cb' ? saved.cbData : saved.fullData)?.length &&
+              Number.isInteger(change.column) && change.column >= 0 && change.column < (change.sheet === 'dividends' ? saved.dividendsDataFull : change.sheet === 'cb' ? saved.cbData : saved.fullData)?.[0].length &&
               cell(change.before) && cell(change.after) && typeof change.time === 'string')));
         }
 
@@ -4306,7 +4319,7 @@ function attachLongPressEdit(table){
           if (!reportChanges.length) projectListItem(changes, 'Правок пока нет.');
           const latest = new Set();
           reportChanges.slice().reverse().forEach(change => {
-            const data = change.sheet === 'cb' ? cbData : fullData;
+            const data = change.sheet === 'cb' || change.sheet === 'dividends' ? tickerTable(change.sheet) : fullData;
             const key = (change.sheet || 'movement') + ':' + change.row + ':' + change.column;
             const canUndo = !latest.has(key) && !change.restored && String(data[change.row][change.column] ?? '') === String(change.after);
             latest.add(key);
@@ -4323,11 +4336,8 @@ function attachLongPressEdit(table){
         }
 
         async function undoReportChange(change) {
-          if (change.sheet === 'cb') {
-            const row = cbData[change.row];
-            const before = row[change.column];
-            row[change.column] = change.before;
-            recordBalanceChange(change.row, change.column, before, row[cbData[0].findIndex(h => /^ISIN/i.test(String(h).trim()))], true);
+          if (change.sheet === 'cb' || change.sheet === 'dividends') {
+            changeTicker(change.sheet, change.row, change.column, change.before, true);
             renderProject();
             return;
           }
