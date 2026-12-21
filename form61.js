@@ -2,6 +2,23 @@
   'use strict';
   // PDF generation runs in the browser. Only the pinned libraries are fetched.
   const brand = 'data:image/jpeg;base64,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';
+  const archives=new Map();
+  async function loadQuotes(year){
+    if(!archives.has(year)){
+      const task=(async()=>{
+        const daily=year==='daily';
+        const url=daily?'https://raw.githubusercontent.com/botabekov/Fin_rez/gh-pages/nbrk-daily.json':'./nbrk-'+year+'.txt';
+        const res=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(14000),cache:daily?'no-cache':'default'});
+        if(!res.ok) throw Error('NBK');
+        if(daily) return res.json();
+        const bytes=Uint8Array.from(atob(await res.text()),c=>c.charCodeAt(0));
+        return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+      })();
+      archives.set(year,task);
+      task.catch(()=>archives.delete(year));
+    }
+    return archives.get(year);
+  }
   let loading;
   function load(file, hash) {
     return new Promise((resolve, reject) => {
@@ -211,8 +228,8 @@
     if(d.allMarkets){
       dialog.classList.add('markets');
       dialog.querySelector('h2').textContent='Фин рез Все рынки · без учета брокерской комиссии';
-      dialog.querySelector('p').textContent='Все рынки, включая OTC и операции без указанной площадки. Отметьте строки для PDF. Правки не меняют Excel или FIFO. Если нет эквивалента в тенге, заполните его вручную или оставьте поле пустым.';
-      dialog.querySelector('form > small').textContent='Эквивалент в тенге берётся из файла или вводится вручную. Для KZT используется сумма операции. Незаполненные поля останутся пустыми.';
+      dialog.querySelector('p').textContent='Все рынки, включая OTC и операции без указанной площадки. Отметьте строки для PDF. Правки не меняют Excel или FIFO. Эквивалент рассчитывается по курсу НБРК на дату операции.';
+      dialog.querySelector('form > small').textContent='Если курс недоступен, используется эквивалент из Excel. Для ручной корректировки измените сумму в ₸. Очистите поле, чтобы вернуться к расчёту по курсу.';
     }
     const form = dialog.querySelector('form'), fields = form.elements;
     const box = dialog.querySelector('#positions61'), error = dialog.querySelector('#error61');
@@ -276,11 +293,53 @@
       tab.type='button'; tab.className='btn'; tab.dataset.section=k;
       tab.onclick=()=>{active=k; draw();};
     }
+    const fxRows=['sales','payments','repos'];
+    const rates=Object.create(null);
+    let loadingFX=false;
+    function equivalent(k,{r,edit,init}){
+      const code=d.key(edit.ccy);
+      const [a,b]=amounts[k].map(f=>d.num(edit[f]));
+      const raw=amounts[k].some(f=>edit[f]!==init[f])?(k==='payments'?a:b-a):
+        k==='sales'?r.profit:k==='repos'?r.fee:r.amount;
+      const pair=rates[r.date]?.[code];
+      const [price,units]=Array.isArray(pair)?pair:[];
+      const ok=Number.isFinite(price)&&price>0&&Number.isInteger(units)&&units>0;
+      const quote=ok?'НБРК · '+number(price,2,6)+' ₸ за '+units+' '+code:'';
+      if(code==='KZT') return {text:number(raw),note:'KZT · 1 к 1'};
+      if(edit.manual && edit.kzt.trim()) return {text:edit.kzt,note:'Вручную',manual:true};
+      if(ok && Number.isFinite(raw)){
+        const value=Number((raw*price/units).toPrecision(15));
+        return {text:number(value),note:quote};
+      }
+      return {text:edit.kzt,note:edit.kzt?'Из Excel':loadingFX?'Загрузка…':ok?'Нет суммы':'Нет курса',missing:!edit.kzt};
+    }
+    async function prepareFX(){
+      if(!d.allMarkets) return;
+      const dates=[...d.movements.filter(m=>m.entry.realizes),...d.payouts,...d.repos].map(r=>r.date).filter(Boolean);
+      const parts=new Set(dates.map(date=>date>'2026-12-21'?'daily':date>='2021-01-01'?2021:date>='2015-01-01'?2015:null).filter(Boolean));
+      archives.delete('daily');
+      loadingFX=true;
+      submit.disabled=true;
+      submit.textContent='Загрузка курсов…';
+      await Promise.allSettled([...parts].map(async part=>Object.assign(rates,await loadQuotes(part))));
+      loadingFX=false;
+      submit.disabled=false;
+      submit.textContent='Скачать PDF';
+      if(dialog.open){
+        box.querySelectorAll('.fx-cell').forEach(cell=>cell.refresh());
+        counts();
+      }
+    }
     function counts(){
       const missing=lists.payments.filter(x=>x.edit.on&&!x.edit.market).length;
       const notes=[...data.warnings].filter(t=>!t.startsWith('Выплаты без рынка'));
       if(missing) notes.push('Выбрано выплат без рынка: '+missing+'. В PDF площадка останется пустой.');
       if(active==='holdings') notes.push('Укажите оценку всей позиции в валюте приобретения.');
+      if(d.allMarkets){
+        const n=fxRows.reduce((sum,k)=>sum+lists[k].filter(x=>x.edit.on&&equivalent(k,x).missing).length,0);
+        if(loadingFX) notes.push('Загружаются курсы НБРК…');
+        else if(n) notes.push('Без эквивалента в тенге: '+n+'. Проверьте валюту и сумму или введите эквивалент вручную.');
+      }
       msg.textContent=notes.join(' ');
       for(const k of keys){
         const n=lists[k].filter(x=>x.edit.on).length;
@@ -304,7 +363,7 @@
           const key=k==='holdings' ? to+'|'+i+'|'+r.isin : r.source61 || r.entry || r;
           const init={on:true,market:r.market||'',ccy:r.ccy||''};
           for(const field of amounts[k]) init[field]=number(r[field]);
-          if(d.allMarkets && k!=='holdings') init.kzt=number(r.kzt);
+          if(d.allMarkets && k!=='holdings') {init.kzt=number(r.kzt);init.manual=false;}
           if(!drafts.has(key)) drafts.set(key,{...init});
           return {r,init,edit:drafts.get(key)};
         });
@@ -345,16 +404,20 @@
           el.oninput=()=>{edit[field]=el.value;error.textContent='';};
         }
         if(d.allMarkets && k!=='holdings'){
-          const tenge=make('input',row);controls.push(tenge);
+          const cell=make('div',row);cell.className='fx-cell';
+          const tenge=make('input',cell);controls.push(tenge);
+          const note=make('small',cell);
           tenge.setAttribute('aria-label','Эквивалент в тенге');tenge.inputMode='decimal';tenge.placeholder='Введите ₸';
-          const refresh=()=>{
+          const refresh=cell.refresh=()=>{
+            const fx=equivalent(k,{r,edit,init});
             tenge.readOnly=d.key(edit.ccy)==='KZT';
-            const [a,b]=amounts[k].map(f=>d.num(edit[f]));
-            const raw=k==='sales'?r.profit:k==='repos'?r.fee:r.amount;
-            tenge.value=tenge.readOnly?number(amounts[k].some(f=>edit[f]!==init[f])?(k==='payments'?a:b-a):raw):edit.kzt;
+            if(document.activeElement!==tenge) tenge.value=fx.text;
+            note.textContent=fx.note;
+            note.title='Дата операции '+showDate(r.date);
           };
-          controls.slice(0,-1).forEach(el=>el.addEventListener('input',()=>{edit.kzt='';refresh();}));
-          tenge.oninput=()=>{edit.kzt=tenge.value;};
+          controls.slice(0,-1).forEach(el=>el.addEventListener('input',()=>{edit.kzt='';edit.manual=false;refresh();counts();}));
+          tenge.oninput=()=>{edit.kzt=tenge.value;edit.manual=true;refresh();counts();};
+          tenge.onblur=refresh;
           refresh();
         }
         function sync(){
@@ -382,6 +445,7 @@
     form.onsubmit = async event => {
       event.preventDefault();
       error.textContent='';
+      if(loadingFX) return;
       const snapshot={};
       for(const k of keys){
         snapshot[k]=[];
@@ -410,8 +474,8 @@
           }
           if(d.allMarkets && k!=='holdings'){
             const raw=k==='sales'?out.profit:k==='repos'?out.fee:out.amount;
-            out.kzt=out.ccy==='KZT'?raw:d.num(edit.kzt);
-            if(out.ccy!=='KZT' && edit.kzt.trim() && !Number.isFinite(out.kzt)) return fail('Проверьте эквивалент в тенге',money.length+2);
+            out.kzt=d.num(equivalent(k,{r,edit,init}).text);
+            if(out.ccy!=='KZT' && edit.manual && edit.kzt.trim() && !Number.isFinite(out.kzt)) return fail('Проверьте эквивалент в тенге',money.length+2);
           }
           snapshot[k].push(out);
         }
@@ -443,6 +507,7 @@
       finally { submit.disabled = cancel.disabled = false; submit.textContent = 'Скачать PDF'; }
     };
     dialog.showModal();
+    prepareFX();
   };
   let roboto;
   async function marketFonts(){
