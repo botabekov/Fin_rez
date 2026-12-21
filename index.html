@@ -2896,6 +2896,41 @@ window.addEventListener('keydown', (e) => {
             });
         }
 
+        function renderBalanceTicker(td, index, column, isinColumn) {
+          const row = cbData[index];
+          const name = String(row[column] ?? '');
+          const ticker = extractTickerFromName(name);
+          const suffix = name.includes(',') ? name.slice(name.indexOf(',')) : '';
+          const isin = String(row[isinColumn] ?? '').trim();
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.style.cssText = 'font:inherit;color:inherit;border:0;background:transparent;padding:2px 0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px';
+          button.textContent = ticker || 'Добавить тикер';
+          button.title = 'Изменить тикер';
+          button.setAttribute('aria-label', 'Изменить тикер ' + isin + ' ' + ticker);
+          button.onclick = () => {
+            const value = prompt('Тикер в остатках ЦБ · ' + isin, ticker);
+            if (value === null || value.trim() === ticker) return;
+            const next = value.trim();
+            if (!next || next.length > 80 || /[,\r\n]/.test(next)) {
+              alert('Введите тикер длиной до 80 символов без запятых и переносов строк.');
+              return;
+            }
+            row[column] = next + suffix;
+            recordBalanceChange(index, column, name, isin);
+          };
+          td.replaceChildren(button, suffix);
+        }
+
+        function recordBalanceChange(index, column, before, isin, restored = false) {
+          reportChanges.push({sheet:'cb', row:index, column, before, after:cbData[index][column],
+            operation:'Остатки ЦБ · ' + isin, time:new Date().toISOString(), restored});
+          renderSimpleTable(cbTable, cbData, {asOfDate:cbAsOfDate});
+          updateButtonsState();
+          saveLoadedReport();
+          if (document.querySelector('.tab-btn-active')?.dataset.tab === 'portfolio') renderPortfolio();
+        }
+
         function renderSimpleTable(tableEl, dataTable, options = {}) {
           if (!tableEl) return;
           tableEl.innerHTML = '';
@@ -2903,6 +2938,8 @@ window.addEventListener('keydown', (e) => {
 
           const headerRow = dataTable[0];
           const rowCount  = dataTable.length;
+          const tickerColumn = tableEl === cbTable ? headerRow.findIndex(h => /^Наименование/i.test(String(h).trim())) : -1;
+          const isinColumn = headerRow.findIndex(h => /^ISIN/i.test(String(h).trim()));
 
           const visibleCols = [];
           for (let col = 0; col < headerRow.length; col++) {
@@ -2955,6 +2992,9 @@ window.addEventListener('keydown', (e) => {
               td.className = cellClasses[colIndex];
               const val = dataTable[i][colIndex];
               td.textContent = (val === undefined || val === null) ? '' : val;
+              if (colIndex === tickerColumn && String(dataTable[i][isinColumn] ?? '').trim()) {
+                renderBalanceTicker(td, i, colIndex, isinColumn);
+              }
               tr.appendChild(td);
             });
             tbody.appendChild(tr);
@@ -4216,8 +4256,8 @@ function attachLongPressEdit(table){
             ['colPriceIndex', 'colIsinIndex', 'colQtyIndex'].every(key => Number.isInteger(saved[key])) &&
             Array.isArray(saved.editedCells) && saved.editedCells.every(pair => Array.isArray(pair) && pair.length === 2) &&
             (saved.reportChanges === undefined || (Array.isArray(saved.reportChanges) && saved.reportChanges.every(change =>
-              change && Number.isInteger(change.row) && change.row > 0 && change.row < saved.fullData.length &&
-              Number.isInteger(change.column) && change.column >= 0 && change.column < saved.fullData[0].length &&
+              change && Number.isInteger(change.row) && change.row > 0 && change.row < (change.sheet === 'cb' ? saved.cbData : saved.fullData)?.length &&
+              Number.isInteger(change.column) && change.column >= 0 && change.column < (change.sheet === 'cb' ? saved.cbData : saved.fullData)?.[0].length &&
               cell(change.before) && cell(change.after) && typeof change.time === 'string')));
         }
 
@@ -4266,11 +4306,12 @@ function attachLongPressEdit(table){
           if (!reportChanges.length) projectListItem(changes, 'Правок пока нет.');
           const latest = new Set();
           reportChanges.slice().reverse().forEach(change => {
-            const key = change.row + ':' + change.column;
-            const canUndo = !latest.has(key) && !change.restored && String(fullData[change.row][change.column] ?? '') === String(change.after);
+            const data = change.sheet === 'cb' ? cbData : fullData;
+            const key = (change.sheet || 'movement') + ':' + change.row + ':' + change.column;
+            const canUndo = !latest.has(key) && !change.restored && String(data[change.row][change.column] ?? '') === String(change.after);
             latest.add(key);
             const label = [new Date(change.time).toLocaleString('ru-RU'), change.operation,
-              fullData[0][change.column], String(change.before) + ' → ' + String(change.after), change.comment].filter(Boolean).join(' · ');
+              data[0][change.column], String(change.before) + ' → ' + String(change.after), change.comment].filter(Boolean).join(' · ');
             projectListItem(changes, label, 'Отменить правку', canUndo ? () => undoReportChange(change) : null, () => {
               const comment = prompt('Комментарий к правке', change.comment || '');
               if (comment === null) return;
@@ -4282,6 +4323,14 @@ function attachLongPressEdit(table){
         }
 
         async function undoReportChange(change) {
+          if (change.sheet === 'cb') {
+            const row = cbData[change.row];
+            const before = row[change.column];
+            row[change.column] = change.before;
+            recordBalanceChange(change.row, change.column, before, row[cbData[0].findIndex(h => /^ISIN/i.test(String(h).trim()))], true);
+            renderProject();
+            return;
+          }
           const row = fullData[change.row];
           const before = row[change.column];
           row[change.column] = change.before;
