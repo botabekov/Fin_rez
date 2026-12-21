@@ -192,6 +192,9 @@
       #f61 #positions61 .row{grid-template-columns:32px minmax(220px,2fr) 108px 76px repeat(2,minmax(110px,1fr));min-width:710px}
       #f61 #positions61[data-section=payments] .row{grid-template-columns:32px 2fr 108px 76px 1fr;min-width:620px}
       #f61 #positions61 .row>div{overflow-wrap:anywhere}
+      #f61 .ticker-line{display:flex;align-items:center;gap:8px;margin-top:3px}
+      #f61 .ticker-line input{flex:1;min-width:0;max-width:185px;height:26px;font-size:12px;padding:3px 6px}
+      #f61 .ticker-line small{font-variant-numeric:tabular-nums}
       #f61 .omitted>div,#f61 .omitted input:disabled{opacity:.55}
       #f61 .bulk61{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
       #f61 .bulk61 label{display:flex;align-items:center;gap:8px}
@@ -362,6 +365,7 @@
         lists[k]=data[k].map((r,i)=>{
           const key=k==='holdings' ? to+'|'+i+'|'+r.isin : r.source61 || r.entry || r;
           const init={on:true,market:r.market||'',ccy:r.ccy||''};
+          if(k==='holdings') init.ticker=d.ticker(r.name);
           for(const field of amounts[k]) init[field]=number(r[field]);
           if(d.allMarkets && k!=='holdings') {init.kzt=number(r.kzt);init.manual=false;}
           if(!drafts.has(key)) drafts.set(key,{...init});
@@ -381,7 +385,7 @@
       if(!lists[k].length) return;
       const title=make('div',box);
       title.className='row titles';
-      for(const label of ['PDF',k==='holdings'?'Бумага / количество':'Дата / инструмент','Рынок','Валюта',...sections[k].slice(1),...(d.allMarkets && k!=="holdings"?["Эквивалент, ₸"]:[])]) make('span',title,label);
+      for(const label of ['PDF',k==='holdings'?'ISIN / тикер / количество':'Дата / инструмент','Рынок','Валюта',...sections[k].slice(1),...(d.allMarkets && k!=="holdings"?["Эквивалент, ₸"]:[])]) make('span',title,label);
       for(const {r,edit,init} of lists[k]){
         const row=make('div',box);row.className='row';
         const check=make('input',row);check.type='checkbox';check.checked=edit.on;
@@ -389,7 +393,19 @@
         const name=r.isin||r.name||'Без названия';
         check.setAttribute('aria-label','Включить в PDF '+name+' '+showDate(r.date));
         make('b',label,(r.date?showDate(r.date)+' · ':'')+name);
-        make('small',label,[r.isin && d.ticker(r.name),r.action,number(r.qty,0,10),r.suggested?'по выплатам':''].filter(Boolean).join(' · '));
+        let ticker;
+        if(k==='holdings'){
+          const line=make('div',label);
+          line.className='ticker-line';
+          ticker=make('input',line);
+          ticker.setAttribute('aria-label','Тикер '+name);
+          ticker.placeholder='Тикер';
+          ticker.maxLength=80;
+          ticker.spellcheck=false;
+          ticker.value=edit.ticker;
+          ticker.oninput=()=>{edit.ticker=ticker.value;error.textContent='';};
+          make('small',line,[number(r.qty,0,10),r.suggested?'по выплатам':''].filter(Boolean).join(' · '));
+        } else make('small',label,[r.isin && d.ticker(r.name),r.action,number(r.qty,0,10),r.suggested?'по выплатам':''].filter(Boolean).join(' · '));
         label.title=r.name||'';
         const market=make('select',row);market.setAttribute('aria-label','Рынок');
         for(const code of new Set(['','KASE','AIX','OTC',...(d.allMarkets?['US','LN','HK','NYSE','NASDAQ','INTL']:[]),init.market])) market.add(new Option(code||'—',code));
@@ -421,6 +437,7 @@
           refresh();
         }
         function sync(){
+          if(ticker) ticker.disabled=!edit.on;
           check.checked=edit.on;
           market.value=edit.on?edit.market:'skip';
           row.classList.toggle('omitted',!edit.on);
@@ -455,9 +472,15 @@
           const fail=(text,index)=>{
             active=k;draw();
             error.textContent=text+' · '+(r.isin||r.name||'строка '+(i+1));
-            box.children[i+1].querySelectorAll('input')[index].focus();
+            box.children[i+1].querySelectorAll('input:not(.ticker-line input)')[index].focus();
           };
           const out={...r,market:edit.market,ccy:d.key(edit.ccy)};
+          if(k==='holdings' && edit.ticker.trim()!==init.ticker){
+            const name=String(r.name??'').trim();
+            const separator=name.indexOf(',');
+            const description=separator>=0?name.slice(separator+1).trim():'';
+            out.name=[edit.ticker.trim(),description].filter(Boolean).join(', ');
+          }
           const money=amounts[k];
           for(const [j,f] of money.entries()){
             if(!changed(f)) continue;
