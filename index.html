@@ -998,7 +998,7 @@
     }
 </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./form61.js?v=row-editor-1" defer></script>
+  <script src="./form61.js?v=all-markets-1" defer></script>
   <script src="./fin-rez-excel.js" defer></script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -1123,6 +1123,7 @@
           <summary class="btn">Отчёты</summary>
           <div class="workspace-menu-panel">
             <button class="btn" id="form61-btn" type="button" disabled>1. Фин рез РК · PDF</button>
+            <button class="btn" id="markets-btn" type="button" disabled>2. Фин рез Все рынки · PDF</button>
             <button class="btn" id="year-report-btn" type="button" disabled>Финансовый результат</button>
             <button class="btn" id="four-btn" type="button" disabled>Выгрузить 4 формы</button>
             <a class="btn" id="tax-report-link" href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт</a>
@@ -2143,7 +2144,7 @@ window.addEventListener('keydown', (e) => {
           processBtn.hidden = !hasFile;
           processBtn.disabled = !hasFile || busy;
           resetBtn.disabled = (!hasFile && !hasReport) || busy;
-          document.getElementById('form61-btn').disabled = !hasReport || busy || movementFailed || hasFile;
+          document.getElementById('markets-btn').disabled = document.getElementById('form61-btn').disabled = !hasReport || busy || movementFailed || hasFile;
           document.getElementById('four-btn').disabled = !hasReport || busy || movementFailed;
           exportBtn.hidden = hasFile || !hasReport;
           exportBtn.disabled = !hasData || busy || movementFailed || workbookExporting;
@@ -4496,7 +4497,7 @@ function attachLongPressEdit(table){
         }
 
         let form61Id = '', saveForm61Id = false;
-        const form61Button = document.getElementById('form61-btn');
+        for(const form61Button of document.querySelectorAll('#form61-btn,#markets-btn'))
         form61Button.addEventListener('click', () => {
           form61Button.closest('details').open = false;
           if (!fullData || movementBusy || movementFailed) return;
@@ -4507,11 +4508,11 @@ function attachLongPressEdit(table){
             isin: normalizeKey(row[colIsinIndex]), name: row[colNameIndex],
             market: normalizeKey(row[colMarketIndex]), country: row[colCountryIndex],
             type: row[colTypeIndex], action: row[colDirectionIndex],
-            ccy: lotCurrency(row), estimated: currencyHints.has(row) && !currencyHints.get(row).carried,
+            kzt:parseNumber(row[colProfitKztIndex]), ccy: lotCurrency(row), estimated: currencyHints.has(row) && !currencyHints.get(row).carried,
             entry: fifoEntry(row, false, splits)
           })).filter(m => m.isin && m.date && m.entry.quantity);
           const period = yearFilter.value;
-          window.openForm61({
+          window.openForm61({allMarkets:form61Button.id==="markets-btn",
             movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, repo: repoDataFull, balances: cbData,
             date: reportDate, num: parseNumber, key: normalizeKey, ticker: extractTickerFromName,
             fio: metaFio.value, account: metaAccount.value, id: form61Id,
