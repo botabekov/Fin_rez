@@ -1,0 +1,58 @@
+name: Update official NBK rates
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1,15 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nbrk.yml']
+permissions:
+  contents: write
+concurrency: nbrk-rates
+jobs:
+  rates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          sparse-checkout: |
+            /nbrk-daily.json
+          sparse-checkout-cone-mode: false
+      - name: Read public daily exchange rates only
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, date
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          import json, re, urllib.request, xml.etree.ElementTree as ET
+          path=Path("nbrk-daily.json")
+          data=json.loads(path.read_text()) if path.exists() else {}
+          today=datetime.now(ZoneInfo("Asia/Almaty")).date()
+          start=date(2026,12,21)
+          missing=[start+timedelta(days=i) for i in range((today-start).days+1) if str(start+timedelta(days=i)) not in data]
+          for day in sorted(set(missing[:20]+[today])):
+              stamp=day.strftime("%d.%m.%Y")
+              try:
+                  with urllib.request.urlopen("https://nationalbank.kz/rss/get_rates.cfm?fdate="+stamp,timeout=15) as response:
+                      root=ET.fromstring(response.read(200000))
+                  if root.findtext("date")!=stamp: continue
+                  quotes={}
+                  for item in root.findall("item"):
+                      code=item.findtext("title","").strip()
+                      price=float(item.findtext("description"))
+                      units=int(item.findtext("quant"))
+                      if re.fullmatch("[A-Z]{3}",code) and 0<price<10000000 and 0<units<=1000000:
+                          quotes[code]=[price,units]
+                  if 'USD' in quotes and 'EUR' in quotes and len(quotes)>=25:
+                      data[str(day)]=quotes
+              except Exception as exc:
+                  print(day,type(exc).__name__)
+          if str(today) not in data: raise SystemExit("NBK rates unavailable for today")
+          path.write_text(json.dumps(data,sort_keys=True,separators=(',',':')))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse nbrk-daily.json
+          git diff --cached --quiet || (git commit -m "Refresh NBK official exchange rates" && git push origin HEAD:gh-pages)
