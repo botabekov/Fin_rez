@@ -72,7 +72,7 @@
         qty:d.num(get('КОЛИЧЕСТВО ЦБ','КОЛ-ВО ЦБ','ОСТАТОК (ШТ)','КОЛИЧЕСТВО')),
         ccy:validCcy(d.key(get('КОД ВАЛЮТЫ','ВАЛЮТА'))), type:get('ТИП ЦБ','ТИП АКТИВА'),
         date:d.date(get('ДАТА ТРАНЗАКЦИИ','ДАТА ОПЕРАЦИИ')), action:get('ТИП ОПЕРАЦИИ','ОПЕРАЦИЯ'),
-        amount:d.num(get('СУММА В ВАЛЮТЕ')), cost:d.num(get('СУММА ПРИОБРЕТЕНИЯ','СЕБЕСТОИМОСТЬ')),
+        kzt:d.num(get('СУММА ЭКВИВАЛЕНТ В ТЕНГЕ','СУММА В ТЕНГЕ','ЭКВИВАЛЕНТ В ТЕНГЕ')), amount:d.num(get('СУММА В ВАЛЮТЕ','СУММА')), cost:d.num(get('СУММА ПРИОБРЕТЕНИЯ','СЕБЕСТОИМОСТЬ')),
         value:d.num(get('ОЦЕНОЧНАЯ СТОИМОСТЬ НА КОНЕЦ ПЕРИОДА','ОЦЕНОЧНАЯ СТОИМОСТЬ'))
       };
     });
@@ -108,8 +108,8 @@
         net += e.quantity;
         if (net < -1e-9) deficit = true;
         if (!inRange(m) || !e.realizes) return;
-        if (!m.market) warnings.add('Реализации без указания рынка пропущены.');
-        if (!allowed(m.market)) return;
+        if (!d.allMarkets && !m.market) warnings.add('Реализации без указания рынка пропущены.');
+        if (!d.allMarkets && !allowed(m.market)) return;
         const ccy = validCcy(m.ccy);
         const cost = d.num(result[i][0]), proceeds = d.num(result[i][1]);
         const ok = !deficit && ccy && currencies.size === 1 && currencies.has(ccy) && Number.isFinite(cost);
@@ -135,7 +135,7 @@
       let suggested = false;
       if (!market && !matches.length && item.isin) {
         const inferred = one(d.payouts.filter(p => p.isin === item.isin && p.date && p.date <= to).map(p=>p.market));
-        if (allowed(inferred)) {
+        if (allowed(inferred) || (d.allMarkets && inferred && !["-","_ALL","—"].includes(inferred))) {
           market = inferred;
           suggested = true;
           warnings.add('Проверьте рынки с пометкой «по выплатам». Они подобраны по ISIN.');
@@ -143,7 +143,7 @@
       }
       const otc = market === 'OTC' || market === 'ОТС';
       if (otc) market = 'OTC';
-      if (market && !allowed(market) && !otc) continue;
+      if (!d.allMarkets && market && !allowed(market) && !otc) continue;
       const ccy = match?.ccy || item.ccy;
       if (useBalances && !match && !Number.isFinite(item.cost) && allowed(market)) warnings.add('Для части остатков нет совпадающей истории FIFO. Сумму приобретения можно указать вручную.');
       const same = !(item.ccy && match?.ccy && item.ccy !== match.ccy);
@@ -184,6 +184,9 @@
       #f61 .titles{z-index:1}
       #f61 footer{flex-wrap:wrap}
       @media(max-width:640px){#f61{padding:12px}#f61 #counts61 .btn{flex:auto}}
+      #f61.markets{width:min(1120px,96vw)}
+      #f61.markets #positions61:not([data-section=holdings]) .row{grid-template-columns:32px minmax(220px,2fr) 108px 76px repeat(3,minmax(110px,1fr));min-width:830px}
+      #f61.markets #positions61[data-section=payments] .row{grid-template-columns:32px 2fr 108px 76px 1fr 1fr;min-width:720px}
     </style>
     <form autocomplete="off">
       <h2 id="f61-title">Фин рез РК · Форма 61</h2>
@@ -205,6 +208,12 @@
       <footer><span role="alert" id="error61"></span><button class="btn" type="button" id="back61">Отмена</button><button class="btn btn-primary" type="submit">Скачать PDF</button></footer>
     </form>`;
     document.body.append(dialog);
+    if(d.allMarkets){
+      dialog.classList.add('markets');
+      dialog.querySelector('h2').textContent='Фин рез Все рынки · без учета брокерской комиссии';
+      dialog.querySelector('p').textContent='Все рынки, включая OTC и операции без указанной площадки. Отметьте строки для PDF. Правки не меняют Excel или FIFO. Если нет эквивалента в тенге, заполните его вручную или оставьте поле пустым.';
+      dialog.querySelector('form > small').textContent='Эквивалент в тенге берётся из файла или вводится вручную. Для KZT используется сумма операции. Незаполненные поля останутся пустыми.';
+    }
     const form = dialog.querySelector('form'), fields = form.elements;
     const box = dialog.querySelector('#positions61'), error = dialog.querySelector('#error61');
     const submit = dialog.querySelector('[type=submit]');
@@ -229,7 +238,7 @@
         qty:d.num(get('КОЛИЧЕСТВО ЦБ','КОЛИЧЕСТВО','КОЛ-ВО ЦБ')),
         ccy:get('КОД ВАЛЮТЫ','ВАЛЮТА'), market:get('РЫНОК ЦБ','РЫНОК'),
         country:get('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА'),
-        opening, closing, fee:Number.isFinite(fee) ? fee : closing - opening
+        kzt:d.num(get('ВОЗНАГРАЖДЕНИЕ ЭКВИВАЛЕНТ В ТЕНГЕ','ВОЗНАГРАЖДЕНИЕ В ТЕНГЕ')), opening, closing, fee:Number.isFinite(fee) ? fee : closing - opening
       };
     }).filter(r=>r?.date);
     d.payouts = table(d.dividends,d);
@@ -295,6 +304,7 @@
           const key=k==='holdings' ? to+'|'+i+'|'+r.isin : r.source61 || r.entry || r;
           const init={on:true,market:r.market||'',ccy:r.ccy||''};
           for(const field of amounts[k]) init[field]=number(r[field]);
+          if(d.allMarkets && k!=='holdings') init.kzt=number(r.kzt);
           if(!drafts.has(key)) drafts.set(key,{...init});
           return {r,init,edit:drafts.get(key)};
         });
@@ -312,7 +322,7 @@
       if(!lists[k].length) return;
       const title=make('div',box);
       title.className='row titles';
-      for(const label of ['PDF',k==='holdings'?'Бумага / количество':'Дата / инструмент','Рынок','Валюта',...sections[k].slice(1)]) make('span',title,label);
+      for(const label of ['PDF',k==='holdings'?'Бумага / количество':'Дата / инструмент','Рынок','Валюта',...sections[k].slice(1),...(d.allMarkets && k!=="holdings"?["Эквивалент, ₸"]:[])]) make('span',title,label);
       for(const {r,edit,init} of lists[k]){
         const row=make('div',box);row.className='row';
         const check=make('input',row);check.type='checkbox';check.checked=edit.on;
@@ -323,7 +333,7 @@
         make('small',label,[r.isin && d.ticker(r.name),r.action,number(r.qty,0,10),r.suggested?'по выплатам':''].filter(Boolean).join(' · '));
         label.title=r.name||'';
         const market=make('select',row);market.setAttribute('aria-label','Рынок');
-        for(const code of new Set(['','KASE','AIX','OTC',init.market])) market.add(new Option(code||'—',code));
+        for(const code of new Set(['','KASE','AIX','OTC',...(d.allMarkets?['US','LN','HK','NYSE','NASDAQ','INTL']:[]),init.market])) market.add(new Option(code||'—',code));
         market.add(new Option('Пропуск','skip'));
         market.value=edit.on?edit.market:'skip';
         const controls=[];
@@ -333,6 +343,19 @@
           el.value=edit[field];el.placeholder='—';
           if(!j) el.maxLength=3;else el.inputMode='decimal';
           el.oninput=()=>{edit[field]=el.value;error.textContent='';};
+        }
+        if(d.allMarkets && k!=='holdings'){
+          const tenge=make('input',row);controls.push(tenge);
+          tenge.setAttribute('aria-label','Эквивалент в тенге');tenge.inputMode='decimal';tenge.placeholder='Введите ₸';
+          const refresh=()=>{
+            tenge.readOnly=d.key(edit.ccy)==='KZT';
+            const [a,b]=amounts[k].map(f=>d.num(edit[f]));
+            const raw=k==='sales'?r.profit:k==='repos'?r.fee:r.amount;
+            tenge.value=tenge.readOnly?number(amounts[k].some(f=>edit[f]!==init[f])?(k==='payments'?a:b-a):raw):edit.kzt;
+          };
+          controls.slice(0,-1).forEach(el=>el.addEventListener('input',()=>{edit.kzt='';refresh();}));
+          tenge.oninput=()=>{edit.kzt=tenge.value;};
+          refresh();
         }
         function sync(){
           check.checked=edit.on;
@@ -385,6 +408,11 @@
             if(k==='sales') out.profit=out.proceeds-out.cost;
             if(k==='repos') out.fee=out.closing-out.opening;
           }
+          if(d.allMarkets && k!=='holdings'){
+            const raw=k==='sales'?out.profit:k==='repos'?out.fee:out.amount;
+            out.kzt=out.ccy==='KZT'?raw:d.num(edit.kzt);
+            if(out.ccy!=='KZT' && edit.kzt.trim() && !Number.isFinite(out.kzt)) return fail('Проверьте эквивалент в тенге',money.length+2);
+          }
           snapshot[k].push(out);
         }
       }
@@ -393,8 +421,8 @@
       submit.disabled = cancel.disabled = true;
       submit.textContent = 'Формирование…';
       try {
-        const [font,pdf] = await Promise.all([reportFonts(),engine()]);
-        const doc = document61(snapshot,details);
+        const [font,pdf] = await Promise.all([d.allMarkets?marketFonts():reportFonts(),engine()]);
+        const doc = (d.allMarkets?marketsPDF:document61)(snapshot,details);
         doc.defaultStyle.font = font.family;
         await new Promise((resolve,reject) => {
           const timer = setTimeout(()=>reject(new Error('PDF не сформирован. Повторите попытку.')),60000);
@@ -402,7 +430,7 @@
             clearTimeout(timer);
             if (!dialog.open) return resolve();
             const a = document.createElement('a');
-            a.download = 'Фин рез РК - Форма 61 - ' + from + ' - ' + to + '.pdf';
+            a.download = (d.allMarkets?'Фин рез Все рынки - ':'Фин рез РК - Форма 61 - ') + from + ' - ' + to + '.pdf';
             a.href = URL.createObjectURL(blob);
             a.click();
             setTimeout(()=>URL.revokeObjectURL(a.href),60000);
@@ -416,6 +444,63 @@
     };
     dialog.showModal();
   };
+  let roboto;
+  async function marketFonts(){
+    await engine();
+    if(!roboto) roboto=load('vfs_fonts.js','pv+tpy6KGI5sKXJDf7oGPdvyVNKYXfAmDYpZ3r3PNP0d13PJQ6YMiiAEndd5sU15')
+      .catch(e=>{roboto=null;throw e});
+    await roboto;
+    return {family:'Roboto',fonts:{Roboto:{normal:'Roboto-Regular.ttf',bold:'Roboto-Medium.ttf'}},vfs:window.vfs};
+  }
+  function marketsPDF({holdings,sales,payments,repos},{from,to,client,id,account}){
+    const green='#00755d';
+    const stamp=new Intl.DateTimeFormat('ru-RU',{timeZone:'Asia/Almaty',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date()).replace(',','');
+    const title='Отчет о финансовых результатах по операциям с ценными бумагами (все рынки) без учета брокерской комиссии';
+    const content=[
+      {image:brand,width:110,margin:[20,0,0,3]},
+      {text:title,fontSize:8.5,bold:true,alignment:'center',margin:[0,0,0,10]},
+      {layout:'noBorders',margin:[0,0,0,6],fontSize:8.3,table:{widths:[195,'*'],body:[
+        ['ФИО:',client],['ИИН:',id],['Брокерский счёт:',account],['Отчётный период:','с  '+showDate(from)+'  по  '+showDate(to)],['Дата формирования отчета:',stamp]
+      ].map(([label,v],i)=>[{text:label,alignment:'right',margin:[0,4,8,4]},{text:v,bold:true,color:i?'#111111':green,margin:[0,4,0,4]}])}}
+    ];
+    function section(text,labels,weights,rows,right,left){
+      const n=labels.length, sum=weights.reduce((a,b)=>a+b);
+      const span=(value)=>[Object.assign({colSpan:n},value),...labels.slice(1).map(()=>({}))];
+      const body=[span({text,bold:true,color:green,fontSize:8.6,margin:[0,6,0,2]}),
+        labels.map((v,i)=>({text:v,alignment:i===labels.indexOf('Наименование')?'left':'center',fillColor:'#e5e5e5',bold:true,margin:[0,3,0,3]}))];
+      rows.forEach((row,index)=>body.push([index+1,...row].map((v,j)=>({text:String(v??''),alignment:right.includes(j)?'right':left.includes(j)?'left':'center'}))));
+      if(!rows.length)body.push(span({text:'Нет данных',alignment:'center'}));
+      content.push({fontSize:6.15,table:{headerRows:2,keepWithHeaderRows:Math.max(1,Math.min(4,rows.length)),dontBreakRows:true,widths:weights.map(x=>(785-5*n)*x/sum),body},
+        layout:{hLineWidth:i=>i?0.8:0,vLineWidth:()=>0.8,hLineColor:()=>'#cbcbcb',vLineColor:()=>'#cbcbcb',
+        paddingLeft:()=>2,paddingRight:()=>2,paddingTop:()=>4,paddingBottom:()=>4}});
+      body[0][0].border=[false,false,false,true];
+    }
+    const country='Код страны регистрации эмитента',date='Дата транзакции',ccy='Код валюты',qty='Количество',market='Наименование рынка',cost='Стоимость приобретения';
+    const q=x=>number(x,0,10);
+    section('Остаток финансовых инструментов на конец периода',
+      ['№','Наименование','ISIN ЦБ','Биржа',country,'Количество ЦБ',ccy,cost,'Рыночная стоимость на конец отчётного периода.','Разница'],
+      [22,224,68,41,61,58,39,89,98,80],
+      holdings.map(r=>[r.name,r.isin,r.market,r.country,q(r.qty),r.ccy,number(r.cost),number(r.value),number(r.value-r.cost)]),[5,7,8,9],[1]);
+    section('Отчет о финансовых результатах по операциям с ценными бумагами',
+      ['№',date,'Наименование',qty,'Цена реализации',ccy,'Тип операции',market,'Тип актива','ISIN',country,cost,'Стоимость реализации','Прибыль / Убыток','Прибыль / Убыток эквивалент в тенге'],
+      [18,48,98,44,53,33,68,48,68,62,54,61,61,54,65],
+      sales.map(r=>[showDate(r.date),r.name,q(r.qty),number(r.price,6,10),r.ccy,r.action,r.market,r.type,r.isin,r.country,number(r.cost),number(r.proceeds),number(r.profit),number(r.kzt)]),[3,4,11,12,13,14],[2,6,8]);
+    section('Денежные выплаты по ценным бумагам (купоны и дивиденды)',
+      ['№',date,'Наименование',qty,ccy,'Тип операции',market,'Тип актива','ISIN',country,'Сумма','Сумма эквивалент в тенге'],
+      [21,51,145,67,48,85,60,88,70,66,67,75],
+      payments.map(r=>[showDate(r.date),r.name,q(r.qty),r.ccy,r.action,r.market,r.type,r.isin,r.country,number(r.amount),number(r.kzt)]),[3,10,11],[2,5,7]);
+    section('Отчет по операциям РЕПО',
+      ['№',date,'Наименование',qty,ccy,market,country,'Объём открытия','Объём закрытия','Вознаграждение','Вознаграждение эквивалент в тенге'],
+      [24,60,161,63,49,66,74,82,82,79,85],
+      repos.map(r=>[showDate(r.date),r.name,q(r.qty),r.ccy,r.market,r.country,number(r.opening),number(r.closing),number(r.fee),number(r.kzt)]),[3,7,8,9,10],[2]);
+    content.push({unbreakable:true,margin:[8,20,8,0],fontSize:8,stack:[
+      {text:'Примечания к отчету',bold:true,margin:[0,0,0,16]},
+      {text:'Настоящий отчет сформирован на основании данных учетных систем Компании и содержит информацию об операциях с ценными бумагами за указанный отчетный период.'},
+      {text:'Финансовый результат по операциям реализации ценных бумаг определяется как разница между стоимостью реализации и стоимостью приобретения ценных бумаг. При расчете себестоимости реализованных ценных бумаг применяется метод FIFO (First In, First Out).',margin:[0,10,0,10]},
+      {text:'Информация, представленная в отчете, носит информационный характер и не является налоговой декларацией. Налоговые обязательства определяются в соответствии с законодательством Республики Казахстан.'}
+    ]});
+    return {info:{title},pageSize:'A4',pageOrientation:'landscape',pageMargins:[28,28,28,28],defaultStyle:{font:'Roboto'},content};
+  }
   function document61({holdings,sales,payments,repos}, details) {
     const {from,to,client,account,id} = details;
     const timestamp = new Intl.DateTimeFormat('ru-RU', {timeZone:'Asia/Almaty',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date()).replace(',','');
