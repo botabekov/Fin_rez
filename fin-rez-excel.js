@@ -101,21 +101,21 @@
       const currency = String(row[movementColumns.currency] ?? '').trim().toUpperCase();
       const amount = row[movementColumns.profit];
       if (!currency || !hasValue(amount)) continue;
-      const cents = Math.round(Number(String(amount).replace(/\s/g, '').replace(',', '.')) * 100);
-      if (Number.isFinite(cents)) totals.set(currency, (totals.get(currency) || 0) + cents);
+      const amountValue = Number(String(amount).replace(/\s/g, '').replace(',', '.'));
+      if (Number.isFinite(amountValue)) totals.set(currency, FinFIFO.sumQty(totals.get(currency)||0,amountValue));
     }
     let rowNumber = startRow;
-    for (const [currency, cents] of totals) {
+    for (const [currency, total] of totals) {
       if (profitColumn > 2) sheet.mergeCells(rowNumber, 1, rowNumber, profitColumn - 1);
       const label = sheet.getCell(rowNumber, 1);
       label.value = 'Итого · ' + currency;
       label.alignment = { horizontal: 'right', vertical: 'middle' };
       const amount = sheet.getCell(rowNumber, profitColumn);
-      amount.value = cents / 100;
+      amount.value = total;
       amount.numFmt = '#,##0.00';
       amount.alignment = { horizontal: 'right', vertical: 'middle' };
       amount.font = label.font = { name: 'Calibri', size: 10, bold: true };
-      styleProfit(amount, cents / 100);
+      styleProfit(amount, total);
       sheet.getRow(rowNumber++).height = 17;
     }
     return rowNumber;
@@ -133,7 +133,7 @@
     for (const row of body) {
       const isin = String(row[ids.isin] ?? '').trim().toUpperCase();
       const name = row[ids.name];
-      const key = JSON.stringify([isin, isin ? options.tickerFromName(name) : name]);
+      const key = isin||name;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(row);
     }
@@ -278,7 +278,7 @@
         skipped.amount++;
         return;
       }
-      if (sections === profit && currency === 'KZT' && value === 0) return;
+      
       const name = String(row[columns.name] ?? '').trim();
       const ticker = options.tickerFromName(name);
       let title = currency;
@@ -289,10 +289,14 @@
           : /акци[ияй]|депозитарн|(?:^|\s)па[ийя](?:\s|$)|\b(?:ADR|GDR|ETF)\b|exchange traded fund/iu.test(instrument)
             ? section.shares : section.other;
       }
+      if(sections===dividends){
+        const type=row[summaryColumn(options.dividends[0],'тип операции','операция')];
+        title=(/купон|coupon/i.test(type)?'Купоны':/дивид|dividend/i.test(type)?'Дивиденды':'Прочие выплаты')+' · '+currency;
+      }else if(/погаш|redemption|maturity/i.test(row[summaryColumn(options.movement[0],'направление операции','операция')]))title='Погашения · '+title;
       const sectionKey = JSON.stringify([title, currency]);
       if (!sections.has(sectionKey)) sections.set(sectionKey, { title, currency, instruments: new Map() });
       const instruments = sections.get(sectionKey).instruments;
-      const tickerKey = sections === dividends && isin ? '' : normalizeCode(ticker || (isin ? '' : name));
+      const tickerKey = isin ? '' : normalizeCode(ticker || (isin ? '' : name));
       const key = JSON.stringify([isin, tickerKey]);
       if (!instruments.has(key)) instruments.set(key, { ticker, isin, entries: [] });
       const instrument = instruments.get(key);
@@ -371,9 +375,13 @@
     writeNote(sheet, 2, 4, scopeText);
 
     const categories = [
-      { title: '1. Доход от прироста стоимости активов', sections: data.profit, amountLabel: 'Прибыль / Убыток' },
-      { title: '2. Доход в виде дивидендов и вознаграждений', sections: data.dividends, amountLabel: 'Сумма выплат' }
+      { title: '1. Доход от прироста стоимости активов', sections: data.profit.filter(g=>!g.title.startsWith("Погашения")), amountLabel: 'Прибыль / Убыток' },
+      { title: '2. Дивиденды', sections: data.dividends.filter(g=>g.title.startsWith('Дивиденды')), amountLabel: 'Сумма выплат' }
     ];
+    for(const [title,groups] of [['Погашения',data.profit],['Купоны',data.dividends],['Прочие выплаты',data.dividends]]){
+      const sections=groups.filter(g=>g.title.startsWith(title));
+      if(sections.length)categories.push({title,sections,amountLabel:'Сумма'});
+    }
     if (data.repo.length) categories.push({
       title: '3. Доход по операциям обратного РЕПО', sections: data.repo, amountLabel: 'Доход',
       detailLabels: ['Наименование (тип)', 'Дата транзакции']
@@ -482,7 +490,7 @@
     if (!library) {
       library = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+        script.src = './exceljs.min.js';
         script.onload = () => window.ExcelJS?.Workbook ? resolve(window.ExcelJS) : reject(new Error('ExcelJS is unavailable'));
         script.onerror = () => reject(new Error('ExcelJS failed to load'));
         document.head.appendChild(script);
