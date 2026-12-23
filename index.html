@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <title>Финансовый анализ (FIFO + KZT Eq)</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     
   <style>
     :root {
@@ -997,9 +996,10 @@
       .workspace-tools .workspace-menu-panel { max-width: 100%; }
     }
 </style>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="./form61.js?v=all-markets-1" defer></script>
-  <script src="./fin-rez-excel.js" defer></script>
+  <script src="./fifo.js?v=1"></script>
+<script src="./xlsx.min.js"></script>
+  <script src="./form61.js?v=fifo1" defer></script>
+  <script src="./fin-rez-excel.js?v=fifo1" defer></script>
 <script>(() => {
   const preference = matchMedia('(prefers-color-scheme: dark)');
   const key = 'fin-rez:theme';
@@ -1028,7 +1028,7 @@
   <form id="four-form">
     <h2 id="four-title">Выгрузить 4 формы</h2>
     <p id="four-account"></p>
-    <p>В Excel попадут все строки загруженных форм с текущими правками.</p>
+    <p>В Excel попадут строки за выбранный период. Более ранние движения будут отмечены как история FIFO.</p>
     <p><label>Начало периода <input id="four-start" type="date" required></label></p>
     <p><label>Конец периода <input id="four-end" type="date" required></label></p>
     <p><label><input id="four-confirm" type="checkbox" required> Подтверждаю, что формы относятся к одному счёту и периоду, а остатки ЦБ сформированы на конец периода.</label></p>
@@ -1666,7 +1666,7 @@ window.addEventListener('keydown', (e) => {
         function portfolioKey(row) {
           const isin = String(row[colIsinIndex] ?? '').trim();
           const ticker = extractTickerFromName(row[colNameIndex]);
-          return JSON.stringify([isin, ticker || '']);
+          return JSON.stringify([normalizeKey(isin), '']);
         }
 
         function format(value, digits = 2) {
@@ -1675,81 +1675,15 @@ window.addEventListener('keydown', (e) => {
 
         function directionColumn(header) {
           const index = header.findIndex(value => normalizeKey(value) === 'НАПРАВЛЕНИЕ ОПЕРАЦИИ');
-          return index >= 0 ? index : header.findIndex(value => normalizeKey(value) === 'ОПЕРАЦИЯ');
+          return index>=0?index:FinFIFO.fields(header).op;
         }
 
         function isSaleOrRedemption(row) {
           const action = normalizeKey(row[colDirectionIndex]);
+          if(/ПРОДАЖ|ПОГАШ|SELL|REDEMPTION|MATURITY|РЕАЛИЗАЦ/.test(action))return true;
           return action === 'ПРОДАЖА' || action === 'ПОГАШЕНИЕ'
             || action.startsWith('ПЕРЕЧИСЛЕНИЕ ИНСТРУМЕНТОВ ПРИ ПРОДАЖЕ')
             || action.startsWith('СПИСАНИЕ ИНСТРУМЕНТОВ ПРИ ПОГАШЕНИИ');
-        }
-
-        function calculateMovements(rows, includeResults = true) {
-          let lots = [];
-          let qty = 0;
-          let cost = 0;
-          let missingQty = 0;
-          let first = 0;
-          const result = [];
-          for (const { startsGroup, quantity, unitPrice, realizes, receipts } of rows) {
-            if (startsGroup) {
-              lots = [];
-              missingQty = 0;
-              first = 0;
-              qty = 0;
-              cost = 0;
-            }
-            let movementCost = 0;
-            let proceeds = 0;
-            if (quantity > 0) {
-              for (const lot of receipts) {
-                movementCost += lot[0] * lot[1];
-                lots.push(lot.slice());
-              }
-              qty += quantity;
-              cost += movementCost;
-            } else if (quantity < 0) {
-              let remaining = -quantity;
-              while (remaining > 0 && first < lots.length) {
-                const lot = lots[first];
-                const take = Math.min(remaining, lot[0]);
-                movementCost += take * lot[1];
-                lot[0] -= take;
-                remaining -= take;
-                if (lot[0] === 0) first++;
-              }
-              missingQty += remaining;
-              qty = Math.max(0, qty + quantity);
-              cost = Math.max(0, cost - movementCost);
-              if (realizes) proceeds = -quantity * unitPrice;
-            }
-
-            if (includeResults) result.push([
-              movementCost ? format(movementCost) : '', proceeds ? format(proceeds) : '',
-              realizes && (proceeds || movementCost) ? format(proceeds - movementCost) : '',
-              quantity ? String(qty) : null, quantity ? (cost ? format(cost) : '') : null,
-              quantity ? (qty > 0 ? format(cost / qty, 6) : '') : null
-            ]);
-          }
-          return { result, carry: { lots: lots.slice(first), qty, cost, missingQty } };
-        }
-
-        function calculatePosition(rows, balanceQty) {
-          const { carry: { lots, missingQty } } = calculateMovements(rows, false);
-          const tolerance = 1e-9;
-          if (balanceQty <= 0 || missingQty > tolerance) {
-            return { reason: 'Недостаточно данных о приходе бумаг' };
-          }
-          const openLots = lots.filter(([qty]) => qty > tolerance).map(([qty, unitPrice, currency]) => ({ qty, unitPrice, currency }));
-          if (!openLots.length || openLots.some(lot => !Number.isFinite(lot.unitPrice) || lot.unitPrice === 0)) {
-            return { reason: 'Нет цены по одному или нескольким оставшимся лотам' };
-          }
-          const currencies = new Set(openLots.map(lot => lot.currency));
-          const hasMissingCurrency = currencies.delete('');
-          if (currencies.size > 1) return { reason: 'В оставшихся лотах разные валюты' };
-          const cost = openLots.reduce((total, lot) => total + lot.qty * lot.unitPrice, 0);
-          return { cost, average: cost / balanceQty, currency: hasMissingCurrency ? '' : (currencies.values().next().value ?? ''), hasMissingCurrency };
         }
 
         function finiteCell(row, index) {
@@ -1786,7 +1720,7 @@ window.addEventListener('keydown', (e) => {
           // with a price close to the published USD NAV for the same month.
           if (!action.includes('ЗАЧИСЛЕНИЕ') || !/Б\/СДЕЛКИ|БЕЗ СДЕЛКИ/.test(action) ||
               !['', '-', '_ALL', 'NON EXCHANGE', 'OTC'].includes(market)) return;
-          const price = finiteCell(row, colPriceIndex) || finiteCell(row, colCoeffIndex);
+          const price = finiteCell(row, colPriceIndex);
           if (!normalizeKey(row[colDateIndex]).endsWith('.' + fund.navMonth) ||
               !(price > 0) || Math.abs(price / fund.nav - 1) > 0.05) return;
           currencyHints.set(row, {
@@ -1796,88 +1730,65 @@ window.addEventListener('keydown', (e) => {
           });
         }
 
-        function fifoEntry(row, startsGroup, splits) {
-          const qty = finiteCell(row, colQtyIndex);
-          const unitPrice = finiteCell(row, colPriceIndex) || finiteCell(row, colCoeffIndex) || 0;
-          const receipts = qty > 0 ? splits.get(row)?.lots ?? [[qty, unitPrice, lotCurrency(row)]] : [];
-          return { startsGroup, quantity: qty, unitPrice, realizes: qty < 0 && isSaleOrRedemption(row), receipts };
+        function currentEnd(){
+          const p=yearFilter.value;
+          return p==='custom'?dateToInput.value:/^\d{4}$/.test(p)?p+'-12-31':'';
+        }
+        function ledger(to='',from=''){
+          const [h,...rows]=fullData;
+          const sheet={kind:0,title:'Движение ФИ',h,rows:rows.map((v,i)=>({v,line:i+2}))};
+          const result=FinFIFO.analyze([sheet],from,to);
+          const byRow=new Map(), splits=new Map();
+          for(const [line,item] of result.results)byRow.set(rows[line-2],item);
+          for(const [line,,,op,qty,ratio] of result.reports.find(r=>r.name==='Корпсобытия и переводы').rows.slice(1)){
+            if(qty>0&&/сплит|дробл|split/i.test(op)&&ratio&&!byRow.get(rows[line-2])?.reason)splits.set(rows[line-2],{ratio});
+          }
+          return {...result,byRow,splits};
         }
 
-        // Match only unambiguous full splits. Use the original unrounded FIFO lots
-        // even if the incoming ticker or the selected reporting period has changed.
-        function splitReceipts() {
-          const groups = new Map();
-          const splits = new Map();
-          currencyHints = new WeakMap();
-          const orderIndex = fullData[0].findIndex(title => normalizeKey(title) === 'НОМЕР ЗАКАЗА');
-          for (const row of fullData.slice(1)) {
-            suggestFundCurrency(row);
-            const action = normalizeKey(row[colDirectionIndex]);
-            if (!['СНЯТИЕ ЦБ ПО СПЛИТУ', 'СПИСАНИЕ ЦБ ПО СПЛИТУ', 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ'].includes(action)) continue;
-            const isin = normalizeKey(row[colIsinIndex]);
-            const date = parseExcelDateStr(row[colDateIndex])?.getTime();
-            if (!isin || !Number.isFinite(date)) continue;
-            const key = JSON.stringify([isin, date, normalizeKey(row[orderIndex])]);
-            if (!groups.has(key)) groups.set(key, { date, outgoing: [], incoming: [] });
-            const group = groups.get(key);
-            (action === 'ЗАЧИСЛЕНИЕ ЦБ ПО СПЛИТУ' ? group.incoming : group.outgoing).push(row);
-          }
-          if (!groups.size) return splits;
-          const histories = new Map();
-          for (const row of fullData.slice(1)) {
-            const key = portfolioKey(row);
-            if (!histories.has(key)) histories.set(key, []);
-            histories.get(key).push(row);
-          }
-          for (const { outgoing, incoming } of [...groups.values()].sort((a, b) => a.date - b.date)) {
-            if (outgoing.length !== 1 || incoming.length !== 1) continue;
-            const [debit] = outgoing, [credit] = incoming;
-            const before = -finiteCell(debit, colQtyIndex), after = finiteCell(credit, colQtyIndex);
-            if (!(before > 0 && after > before)) continue;
-            const ratio = Math.round(after / before);
-            const factor = finiteCell(debit, colCoeffIndex);
-            if (ratio < 2 || Math.abs(before * ratio - after) > 1e-8 || (factor && factor !== ratio)) continue;
-            const history = histories.get(portfolioKey(debit));
-            const prior = history.slice(0, history.indexOf(debit));
-            let { carry } = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false);
-            if (carry.missingQty > 1e-9 || Math.abs(carry.qty - before) > 1e-9 || !carry.lots.length || carry.lots.some(lot => !(lot[1] > 0))) continue;
-            const fund = fundCurrencies.get(normalizeKey(credit[colIsinIndex]));
-            if (fund && fund.ratio === ratio && normalizeKey(credit[colDateIndex]) === fund.splitDate) {
-              // Never prefer a nominal currency over an explicit currency on the event.
-              const explicit = [debit, credit].map(recordedCurrency).filter(Boolean);
-              if (explicit.some(code => code !== fund.code) && prior.some(row => currencyHints.has(row))) {
-                prior.forEach(row => currencyHints.delete(row));
-                carry = calculateMovements(prior.map(row => fifoEntry(row, false, splits)), false).carry;
-              }
-              const codes = new Set(carry.lots.map(lot => lot[2]));
-              const [code] = codes;
-              if (codes.size === 1 && /^[A-Z]{3}$/.test(code) &&
-                  [debit, credit].every(row => !recordedCurrency(row) || recordedCurrency(row) === code)) {
-                const inferred = prior.find(row => currencyHints.has(row));
-                const note = inferred ? currencyHints.get(inferred).note :
-                  'Валюта себестоимости перенесена из исходных лотов FIFO при сплите. ' + fund.source;
-                for (const row of [debit, credit]) {
-                  if (!recordedCurrency(row)) currencyHints.set(row, { code, note, source: fund.source, carried: !inferred });
-                }
-              }
-            }
-            const lots = carry.lots.map(([qty, price, currency]) =>
-              [qty * ratio, price / ratio, currency || lotCurrency(credit) || (fund ? recordedCurrency(debit) : '')]);
-            splits.set(credit, { lots, ratio, debit });
-          }
-          return splits;
-        }
-
-        function calculatePortfolioValues(positions, splits) {
-          return positions.map(position => {
-            const rows = position.reason ? [] : position.rows.map(row => fifoEntry(row, false, splits));
-            return calculatePosition(rows, position.qty);
+        function calculatePortfolioValues(positions,model){
+          return positions.map(p=>{
+            const b=model.books.get(normalizeKey(p.isin));
+            if(p.reason||!b?.valid||b.qty<=0||Math.abs(p.qty-b.qty)>1e-8)
+              return {reason:p.reason||'Требуется сверка партий и количества'};
+            return {cost:b.cost,average:b.cost/b.qty,currency:b.cur};
           });
         }
 
-        function movementResults(entries) {
-          const splits = splitReceipts();
-          return calculateMovements(entries.map(([row, startsGroup]) => fifoEntry(row, startsGroup, splits))).result;
+        function movementResults(entries){
+          const model=ledger(currentEnd());
+          if(typeof suggestFundCurrency==='function'){
+            currencyHints=new WeakMap();
+            for(const r of model.byRow.keys())suggestFundCurrency(r);
+          }
+          const h=fullData[0];
+          let notice=document.getElementById('fifo-summary');
+          if(!notice){
+            notice=document.createElement('details');notice.id='fifo-summary';
+            document.getElementById('tables-wrapper').before(notice);
+          }
+          const summary=document.createElement('summary');
+          const errors=model.issues.filter(o=>o.hard);
+          missingArrivalKeys=new Set(errors.filter(o=>o.msg.includes('Недостаточно прихода')).map(o=>o.x.id));
+          const failed=new Set(errors.map(o=>o.x.ri)).size;
+          summary.textContent='FIFO · обработано '+model.results.size+' из '+(fullData.length-1)+' · ошибок в строках '+failed+' · предупреждений '+(model.issues.length-errors.length);
+          notice.replaceChildren(summary);
+          for(const {x,msg} of model.issues.slice(0,100)){
+            const line=document.createElement('div');line.textContent='Строка данных '+(x.ri+1)+' · '+x.id+' · '+msg;notice.append(line);
+          }
+          let control=h.indexOf('Контроль FIFO');
+          if(control<0)control=h.push('Контроль FIFO')-1;
+          const warnings=new Map();
+          for(const {x,msg} of model.issues)warnings.set(x.r.v,msg);
+          const encode=n=>Number.isFinite(n)?String(n).replace('.',','):'';
+          const mapped=new Map();
+          for(const [row,item] of model.byRow){
+            row[control]=item.reason||warnings.get(row)||'Рассчитано';
+            mapped.set(row,[item.cost,item.proceeds,item.profit,item.qty,item.balance,item.average].map(encode));
+          }
+          const all=[...mapped.keys()];
+          storeMovementResults(all.map(row=>[row]),all.map(row=>mapped.get(row)));
+          return entries.map(([row])=>mapped.get(row)||['','','','','','']);
         }
 
         function storeMovementResults(entries, results) {
@@ -1962,7 +1873,9 @@ window.addEventListener('keydown', (e) => {
           }
 
           const positions = new Map();
+          const portfolioModel=ledger(currentEnd());
           fullData.slice(1).forEach(row => {
+            if(!portfolioModel.byRow.has(row))return;
             const qty = parseNumber(row[colQtyIndex]);
             if (!Number.isFinite(qty)) return;
             const key = portfolioKey(row);
@@ -1975,20 +1888,10 @@ window.addEventListener('keydown', (e) => {
             position.rows.push(row);
           });
 
-          const splits = splitReceipts();
-          const reportedPositions = getPortfolioFromBalances(positions);
-          if (!reportedPositions) {
-            for (const [credit, { debit }] of splits) {
-              const source = positions.get(portfolioKey(debit));
-              const target = positions.get(portfolioKey(credit));
-              if (source && target && source !== target && Math.abs(source.qty) < 1e-9 &&
-                  source.rows.at(-1) === debit && target.rows[0] === credit) {
-                target.rows = [...source.rows, ...target.rows];
-                target.merged = true;
-              }
-            }
-          }
-          const visiblePositions = reportedPositions ?? [...positions.values()].filter(position => Math.abs(position.qty) >= 1e-9);
+          const splits=portfolioModel.splits;
+          const reportedPositions = cbAsOfDate && reportDate(cbAsOfDate)===(currentEnd()||reportDate(metaAsOf.value)) ? getPortfolioFromBalances(positions) : null;
+          const calculatedPositions=[...positions.values()].filter(position=>Math.abs(position.qty)>=1e-9);
+          const visiblePositions=reportedPositions?[...reportedPositions,...calculatedPositions.filter(pos=>!reportedPositions.some(r=>r.isin===pos.isin)).map(pos=>({...pos,reason:'Нет строки в остатках ЦБ'}))]:calculatedPositions;
           const isinCounts = new Map();
           for (const position of visiblePositions) {
             const isin = position.isin.toUpperCase();
@@ -1998,7 +1901,7 @@ window.addEventListener('keydown', (e) => {
           const count = visiblePositions.length;
           let values;
           try {
-            values = count ? await calculatePortfolioValues(visiblePositions, splits) : [];
+            values = count ? await calculatePortfolioValues(visiblePositions, portfolioModel) : [];
           } catch (error) {
             if (job === portfolioJob && generation === reportGeneration) portfolioStatus.textContent = error.message;
             return;
@@ -2223,9 +2126,16 @@ window.addEventListener('keydown', (e) => {
                 if (generation !== reportGeneration) return;
                 try {
                     const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, {type: 'array'});
+                    if(!window.XLSX||!window.FinFIFO)throw Error('Не удалось загрузить модули Excel и FIFO. Обновите страницу.');
+            const workbook = XLSX.read(data, {type: 'array'});
                     const firstSheetName = workbook.SheetNames[0];
                     const sheet = workbook.Sheets[firstSheetName];
+                    const nextSource=extractHeaderInfoFromFiSheet(sheet);
+                    const known=[...Object.entries(reportSources).filter(([k])=>k!==type).map(([,v])=>v),{account:metaAccount.value,fio:metaFio.value}];
+                    if(known.some(r=>['account','fio'].some(k=>r?.[k]&&nextSource[k]&&normalizeKey(r[k])!==normalizeKey(nextSource[k])))){
+                      alert('Счёт или владелец не совпадает с загруженными формами.');return;
+                    }
+
 
                     if (type === 'dividends') {
                         dividendsDataFull = normalizeDividendsTable(extractSimpleTableFromSheet(sheet));
@@ -2254,7 +2164,7 @@ window.addEventListener('keydown', (e) => {
                             cbUploadPanel.style.display = 'none';
                         }
                     }
-                    reportSources[type] = extractHeaderInfoFromFiSheet(sheet);
+                    reportSources[type]=nextSource;
                     saveLoadedReport();
                     updateButtonsState();
                 } catch (err) {
@@ -2305,6 +2215,7 @@ window.addEventListener('keydown', (e) => {
           }
           const str = String(value ?? '').trim();
           if (!str) return '';
+          const iso=FinFIFO.date(str);if(iso)return iso.split('-').reverse().join('.');
           const num = Number(str);
           if (!Number.isNaN(num) && num > 20000 && num < 60000 && Math.round(num) === num) {
             const excelEpoch = Date.UTC(1899, 11, 30);
@@ -2453,7 +2364,7 @@ window.addEventListener('keydown', (e) => {
               if (!ticker) hasMissingTicker = true;
             }
 
-            const key = useTicker && ticker ? (isin + '||' + ticker) : isin;
+            const key=normalizeKey(isin);
 
             let info = groups.get(key);
             if (!info) {
@@ -2481,13 +2392,10 @@ window.addEventListener('keydown', (e) => {
           }
         }
 
-        function parseExcelDateStr(str) {
-            if (!str) return null;
-            const parts = String(str).trim().split('.');
-            if (parts.length !== 3) return null;
-            return new Date(parts[2], parts[1] - 1, parts[0]);
+        function parseExcelDateStr(str){
+          const iso=FinFIFO.date(str);
+          return iso?new Date(iso+'T00:00:00'):null;
         }
-
         function extractYearFromDateStr(value) {
           if (value == null) return null;
           const str = String(value).trim();
@@ -2558,8 +2466,8 @@ window.addEventListener('keydown', (e) => {
                 
                 if (!dFromStr && !dToStr) return allRows;
 
-                const dFrom = dFromStr ? new Date(dFromStr) : new Date(-8640000000000000); 
-                const dTo = dToStr ? new Date(dToStr) : new Date(8640000000000000);
+                const dFrom = dFromStr ? new Date(dFromStr+'T00:00:00') : new Date(-8640000000000000); 
+                const dTo = dToStr ? new Date(dToStr+"T23:59:59") : new Date(9999,11,31);
                 dTo.setHours(23, 59, 59, 999);
 
                 if (colIsinIndex == null || colIsinIndex < 0 || colQtyIndex == null || colQtyIndex < 0) {
@@ -2582,198 +2490,16 @@ window.addEventListener('keydown', (e) => {
             return allRows;
         }
 
-        function filterRowsByDateRangeWithGrouping(allRows, dFrom, dTo) {
-             const useTicker = colNameIndex != null && colNameIndex >= 0;
-             const groups = new Map();
-
-             allRows.forEach((row, idx) => {
-                const isinVal = row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
-                let tickerVal = '';
-                if (useTicker && row[colNameIndex] !== undefined) {
-                    tickerVal = extractTickerFromName(row[colNameIndex]);
-                }
-                const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
-                const rDate = parseExcelDateStr(row[colDateIndex]);
-
-                if (!groups.has(key)) {
-                    groups.set(key, { rows: [], dates: [], idxs: [] });
-                }
-                const g = groups.get(key);
-                g.rows.push(row);
-                g.dates.push(rDate);
-                g.idxs.push(idx);
-             });
-
-             const includeFlags = new Array(allRows.length).fill(false);
-
-             groups.forEach(group => {
-                const rows = group.rows;
-                const dates = group.dates;
-                const idxs = group.idxs;
-
-                let runningQty = 0;
-                let lastDropIndexBeforeStart = -1;
-
-                for (let i = 0; i < rows.length; i++) {
-                    const q = parseNumber(rows[i][colQtyIndex]);
-                    if (!Number.isNaN(q)) runningQty += q;
-                    
-                    const d = dates[i];
-                    
-                    if (d && d < dFrom) {
-                       if (runningQty === 0) {
-                           lastDropIndexBeforeStart = i;
-                       }
-                    }
-                }
-
-                for(let i=0; i<rows.length; i++) {
-                    const d = dates[i];
-                    if (d) {
-                        if (d >= dFrom && d <= dTo) {
-                            includeFlags[idxs[i]] = true;
-                        } else if (d < dFrom && i > lastDropIndexBeforeStart) {
-                            includeFlags[idxs[i]] = true;
-                        }
-                    }
-                }
-             });
-
-             const result = [];
-             for(let i=0; i<allRows.length; i++) {
-                 if(includeFlags[i]) result.push(allRows[i]);
-             }
-             return result;
+        function filterRowsByDateRangeWithGrouping(rows,start,end){
+          const keys=new Set(rows.filter(r=>{const d=parseExcelDateStr(r[colDateIndex]);return d&&d>=start&&d<=end}).map(portfolioKey));
+          return rows.filter(r=>keys.has(portfolioKey(r))&&parseExcelDateStr(r[colDateIndex])<=end);
         }
-
-        function filterRowsByYear(allRows, targetYear) {
-          if (colDateIndex == null || colDateIndex < 0) return allRows;
-
-          if (colIsinIndex == null || colIsinIndex < 0 ||
-              colQtyIndex  == null || colQtyIndex  < 0) {
-            return allRows.filter(row =>
-              extractYearFromDateStr(row[colDateIndex]) === targetYear
-            );
-          }
-
-          const useTicker = colNameIndex != null && colNameIndex >= 0;
-          const groups = new Map();
-
-          allRows.forEach((row, idx) => {
-            const isinVal =
-              row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
-
-            let tickerVal = '';
-            if (useTicker && row[colNameIndex] !== undefined) {
-              tickerVal = extractTickerFromName(row[colNameIndex]);
-            }
-
-            const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
-
-            const year = extractYearFromDateStr(row[colDateIndex]);
-
-            if (!groups.has(key)) {
-              groups.set(key, { rows: [], years: [], idxs: [] });
-            }
-            const g = groups.get(key);
-            g.rows.push(row);
-            g.years.push(year);
-            g.idxs.push(idx);
-          });
-
-          const includeFlags = new Array(allRows.length).fill(false);
-
-          groups.forEach(group => {
-            const rows  = group.rows;
-            const years = group.years;
-            const idxs  = group.idxs;
-
-            const hasYearTxn = years.some(y => y === targetYear);
-            if (!hasYearTxn) return;
-
-            let runningQty = 0;
-            let lastDropIndex = -1;
-
-            for (let i = 0; i < rows.length; i++) {
-              const q = parseNumber(rows[i][colQtyIndex]);
-              if (!Number.isNaN(q)) runningQty += q;
-              const y = years[i];
-              if (y != null && y < targetYear && runningQty === 0) {
-                lastDropIndex = i;
-              }
-            }
-
-            const startIndex = lastDropIndex + 1;
-            for (let i = startIndex; i < rows.length; i++) {
-              const y = years[i];
-              if (y === targetYear || (y != null && y < targetYear)) {
-                includeFlags[idxs[i]] = true;
-              }
-            }
-          });
-
-          const result = [];
-          for (let i = 0; i < allRows.length; i++) {
-            if (includeFlags[i]) result.push(allRows[i]);
-          }
-          return result;
+        function filterRowsByYear(rows,year){
+          return filterRowsByDateRangeWithGrouping(rows,new Date(year,0,1),new Date(year,11,31));
         }
-
-        function filterRowsByPortfolio(allRows) {
-          if (colIsinIndex == null || colIsinIndex < 0 || colQtyIndex == null || colQtyIndex < 0) {
-            return allRows;
-          }
-
-          const useTicker = colNameIndex != null && colNameIndex >= 0;
-          const groups = new Map();
-
-          allRows.forEach((row, idx) => {
-            const isinVal =
-              row[colIsinIndex] !== undefined ? String(row[colIsinIndex]).trim() : '';
-
-            let tickerVal = '';
-            if (useTicker && row[colNameIndex] !== undefined) {
-              tickerVal = extractTickerFromName(row[colNameIndex]);
-            }
-
-            const key = useTicker && tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
-
-            if (!groups.has(key)) {
-              groups.set(key, { rows: [], idxs: [] });
-            }
-            const g = groups.get(key);
-            g.rows.push(row);
-            g.idxs.push(idx);
-          });
-
-          const includeFlags = new Array(allRows.length).fill(false);
-
-          groups.forEach(group => {
-            const rows = group.rows;
-            const idxs = group.idxs;
-
-            let runningQty = 0;
-            let lastDropIndex = -1;
-
-            for (let i = 0; i < rows.length; i++) {
-              const q = parseNumber(rows[i][colQtyIndex]);
-              if (!Number.isNaN(q)) runningQty += q;
-              if (runningQty === 0) lastDropIndex = i;
-            }
-
-            if (runningQty === 0) return;
-
-            const startIndex = lastDropIndex + 1;
-            for (let i = startIndex; i < rows.length; i++) {
-              includeFlags[idxs[i]] = true;
-            }
-          });
-
-          const result = [];
-          for (let i = 0; i < allRows.length; i++) {
-            if (includeFlags[i]) result.push(allRows[i]);
-          }
-          return result;
+        function filterRowsByPortfolio(rows){
+          const {books}=ledger();
+          return rows.filter(row=>books.get(normalizeKey(row[colIsinIndex]))?.qty);
         }
 
         async function applyYearFilter() {
@@ -2781,7 +2507,9 @@ window.addEventListener('keydown', (e) => {
           if (colPriceIndex == null || colIsinIndex == null || colQtyIndex == null) return;
 
           const header  = fullData[0];
-          const allRows = fullData.slice(1);
+          const h=fullData[0],clock=h.findIndex(v=>/^ВРЕМЯ/.test(normalizeKey(v)));
+          const seq=h.findIndex(v=>/^(ПОСЛЕДОВАТЕЛЬНОСТЬ( HS)?|ПОРЯДКОВЫЙ НОМЕР ОПЕРАЦИИ|НОМЕР ПРОВОДКИ)$/.test(normalizeKey(v)));
+          const allRows = fullData.slice(1).sort((a,b)=>portfolioKey(a).localeCompare(portfolioKey(b))||reportDate(a[colDateIndex]).localeCompare(reportDate(b[colDateIndex]))||FinFIFO.seconds(a[clock])-FinFIFO.seconds(b[clock])||Number(a[seq])-Number(b[seq]));
           
           const rowsToUse = selectedPosition === null
             ? filterRows(allRows)
@@ -2822,8 +2550,8 @@ window.addEventListener('keydown', (e) => {
                 const dFromStr = dateFromInput.value;
                 const dToStr = dateToInput.value;
                 if (!dFromStr && !dToStr) return fullTable;
-                dFrom = dFromStr ? new Date(dFromStr) : new Date(-8640000000000000);
-                dTo = dToStr ? new Date(dToStr) : new Date(8640000000000000);
+                dFrom = dFromStr ? new Date(dFromStr+'T00:00:00') : new Date(-8640000000000000);
+                dTo = dToStr ? new Date(dToStr+"T23:59:59") : new Date(9999,11,31);
                 dTo.setHours(23,59,59,999);
             } else {
                 targetYear = parseInt(filterValue, 10);
@@ -2865,7 +2593,7 @@ window.addEventListener('keydown', (e) => {
             const val = yearFilter.value;
             if (val === 'custom') {
                 customDateRangeDiv.classList.add('active');
-                dateToInput.disabled = !dateFromInput.value; 
+                dateToInput.disabled=false; refreshPeriod(); 
             } else {
                 customDateRangeDiv.classList.remove('active');
                 applyYearFilter();
@@ -2875,24 +2603,21 @@ window.addEventListener('keydown', (e) => {
           });
         }
 
-        if (dateFromInput && dateToInput) {
-            dateToInput.disabled = true;
-
-            dateFromInput.addEventListener('change', () => {
-                if (dateFromInput.value) {
-                    dateToInput.disabled = false;
-                } else {
-                    dateToInput.disabled = true;
-                    dateToInput.value = '';
-                }
-            });
-
-            dateToInput.addEventListener('change', () => {
-                if (yearFilter.value === 'custom' && dateFromInput.value && dateToInput.value) {
-                    applyYearFilter();
-                    applyYearFilterToDividendsAndRepo();
-                    updateYearReportButtonState();
-                }
+        function refreshPeriod(){
+          if(yearFilter.value!=='custom')return;
+          const reversed=dateFromInput.value&&dateToInput.value&&dateFromInput.value>dateToInput.value;
+          dateToInput.setCustomValidity(reversed?'Дата окончания раньше начала':'');
+          if(reversed){dateToInput.reportValidity();return}
+          applyYearFilter();
+          applyYearFilterToDividendsAndRepo();
+          updateYearReportButtonState();
+          if(document.querySelector('.tab-btn-active')?.dataset.tab==='portfolio')renderPortfolio();
+        }
+        if(dateFromInput&&dateToInput){
+          dateToInput.disabled=false;
+          dateFromInput.addEventListener('change',refreshPeriod);
+          dateToInput.addEventListener('change',()=>{
+            refreshPeriod();
             });
         }
 
@@ -3037,7 +2762,8 @@ window.addEventListener('keydown', (e) => {
           let headerIdx = -1;
           for (let i = 0; i < rows.length; i++) {
             const firstCell = String(rows[i][0] ?? '').trim();
-            if (firstCell === '№') { headerIdx = i; break; }
+            const c=FinFIFO.fields(rows[i]);
+            if (firstCell==='№'||c.open>=0||c.amount>=0&&c.date>=0||c.qty>=0&&c.isin>=0) { headerIdx = i; break; }
           }
           if (headerIdx === -1) return null;
 
@@ -3046,7 +2772,8 @@ window.addEventListener('keydown', (e) => {
           for (let i = headerIdx + 1; i < rows.length; i++) {
             const row = rows[i];
             const hasData = row.some(v => String(v).trim() !== '');
-            if (!hasData) break;
+            if (!hasData)continue;
+            if(/^примечание/i.test(row[0])||/^остатки денежных средств/i.test(row[1]))break;
             resultRows.push(row.slice(0, headerRow.length));
           }
           return [headerRow, ...resultRows];
@@ -3127,8 +2854,26 @@ window.addEventListener('keydown', (e) => {
           const generation = ++reportGeneration;
           try {
             const data = new Uint8Array(arrayBuffer);
+            if(!window.XLSX||!window.FinFIFO)throw Error('Не удалось загрузить модули Excel и FIFO. Обновите страницу.');
             const workbook = XLSX.read(data, { type: 'array' });
-            const sheetNames = workbook.SheetNames;
+            const sheetNames=[],accounts=new Set(),owners=new Set();
+            for(const name of workbook.SheetNames){
+              const sheet=workbook.Sheets[name];
+              const preview=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+              for(const header of preview){
+                const c=FinFIFO.fields(header);
+                const kind=c.open>=0||c.close>=0?2:c.amount>=0&&c.date>=0&&c.price<0?1:c.isin>=0&&c.qty>=0?(c.date>=0?0:3):-1;
+                if(kind<0)continue;
+                if(sheetNames[kind])throw Error('Повтор формы. Проверьте листы '+name+' и '+sheetNames[kind]);
+                sheetNames[kind]=name;
+                const account=extractHeaderInfoFromFiSheet(sheet)?.account;
+                if(account)accounts.add(account.trim());
+                const fio=extractHeaderInfoFromFiSheet(sheet)?.fio;if(fio)owners.add(normalizeKey(fio));
+                break;
+              }
+            }
+            if(accounts.size>1||owners.size>1)throw Error('В книге разные счета или владельцы.');
+            if(!sheetNames[0])throw Error('Нет листа движения с датой, ISIN и количеством.');
 
             // Лист 1: Движение ФИ
             const sheetFi = workbook.Sheets[sheetNames[0]];
@@ -3140,9 +2885,9 @@ window.addEventListener('keydown', (e) => {
 
             const headerInfo = extractHeaderInfoFromFiSheet(sheetFi);
 
-            const headerIndex = rowsFi.findIndex(row =>
-              row.some(cell => String(cell).trim().toUpperCase() === 'ISIN ЦБ')
-            );
+            const headerIndex=rowsFi.findIndex(row=>{
+              const c=FinFIFO.fields(row);return c.isin>=0&&c.date>=0&&c.qty>=0;
+            });
             if (headerIndex === -1) {
               alert('Не найдена строка с заголовком "ISIN ЦБ" на листе "Движение ФИ".');
               return;
@@ -3154,17 +2899,17 @@ window.addEventListener('keydown', (e) => {
             const findIndexCI = (title) =>
               header.findIndex(c => String(c).trim().toUpperCase() === title.toUpperCase());
 
-            const isinIndex          = findIndexCI('ISIN ЦБ');
+            const isinIndex=FinFIFO.fields(header).isin;
             const priceAcquireIndex  = findIndexCI('ЦЕНА ПРИОБРЕТЕНИЯ ОДНОЙ ЦБ');
             let   priceIndex         = findIndexCI('ЦЕНА');
             const coeffIndex         = findIndexCI('КОЭФФИЦИЕНТ КОНВЕРТАЦИИ');
-            const dateTradeIndex     = header.findIndex(value => normalizeKey(value) === 'ДАТА ТОРГОВОЙ ОПЕРАЦИИ');
-            const qtyIndex           = findIndexCI('КОЛИЧЕСТВО ЦБ');
+            const dateTradeIndex=FinFIFO.fields(header).date;
+            const qtyIndex=FinFIFO.fields(header).qty;
             const marketIndex        = findIndexCI('РЫНОК ЦБ');
 
             colNameIndex       = findIndexCI('НАИМЕНОВАНИЕ (ТИП)');
             colTypeIndex       = findIndexCI('ТИП ЦБ');
-            colCurrencyIndex   = findIndexCI('КОД ВАЛЮТЫ');
+            colCurrencyIndex=FinFIFO.fields(header).cur;
             colDirectionIndex  = directionColumn(header);
             colCountryIndex    = findIndexCI('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА');
 
@@ -3184,6 +2929,9 @@ window.addEventListener('keydown', (e) => {
               return header.length - 1;
             }
 
+            ensureColumn('Контроль FIFO');
+            if(priceIndex<0)priceIndex=FinFIFO.fields(header).price;
+            if(priceIndex<0)priceIndex=ensureColumn('Цена');
             const costIndex        = ensureColumn('Себестоимость');
             const saleAmountIndex  = ensureColumn('Сумма при продаже');
             const profitIndex      = ensureColumn('Прибыль / Убыток');
@@ -3217,16 +2965,15 @@ window.addEventListener('keydown', (e) => {
             colDateIndex         = dateTradeIndex;
             colMarketIndex       = marketIndex;
 
+            let clock=header.findIndex(h=>/^ВРЕМЯ/.test(normalizeKey(h)));
+            if(clock<0&&rowsAfterHeader.some(r=>/\d+:\d+/.test(r[dateTradeIndex])||(+r[dateTradeIndex]>20000&&+r[dateTradeIndex]%1)))clock=header.push('Время операции')-1;
             const dataRowsFi = rowsAfterHeader
               .filter(r => r.some(c => String(c).trim() !== ''))
-              .filter(row => {
-                if (isinIndex === -1) return true;
-                const val = row[isinIndex] === undefined ? '' : row[isinIndex];
-                return String(val).trim() !== '';
-              })
               .map(row => {
                 if (dateTradeIndex !== -1 && row[dateTradeIndex] !== undefined) {
-                  row[dateTradeIndex] = formatExcelDate(row[dateTradeIndex]);
+                  const raw=row[dateTradeIndex];
+                  if(clock>=0&&!row[clock])row[clock]=String(raw).match(/\d{1,2}:\d\d(:\d\d)?/)?.[0]||(+raw>20000?+raw%1:'');
+                  row[dateTradeIndex] = formatExcelDate(raw);
                 }
                 return row;
               });
@@ -3300,7 +3047,7 @@ window.addEventListener('keydown', (e) => {
 
           } catch (err) {
             console.error(err);
-            alert('Ошибка при обработке файла.');
+            alert(err.message||'Ошибка при обработке файла.');
           }
         }
 
@@ -3541,7 +3288,7 @@ window.addEventListener('keydown', (e) => {
             if (colNameIndex != null && colNameIndex >= 0 && row[colNameIndex] !== undefined) {
               tickerVal = extractTickerFromName(row[colNameIndex]);
             }
-            return tickerVal ? (isinVal + '||' + tickerVal) : isinVal;
+            return isinVal;
           }
 
           function getLabelFromKey(row) {
@@ -3612,7 +3359,7 @@ window.addEventListener('keydown', (e) => {
                 line.appendChild(caption);
                 const amount = document.createElement('td');
                 amount.classList.add('movement-number');
-                amount.textContent = formatNumberComma(cents / 100);
+                amount.textContent = formatNumberComma(cents);
                 amount.classList.add(profitTone(cents));
                 line.appendChild(amount);
                 if (afterProfit.length) {
@@ -3631,13 +3378,7 @@ window.addEventListener('keydown', (e) => {
             addNavItem(currentLabel, table, groupHasRed, groupHasYellow, groupHasEditedRed, groupHasEditedYellow, hasMissingArrival, groupHasMultipleTickers);
           }
 
-          let previousKey;
-          const entries = rows.map(row => {
-            const key = getGroupKey(row);
-            const startsGroup = key !== previousKey;
-            previousKey = key;
-            return [row, startsGroup];
-          });
+          const entries=rows.map(row=>[row]);
           try {
             const results = await movementResults(entries);
             if (job !== movementJob || generation !== reportGeneration) return;
@@ -3709,7 +3450,7 @@ window.addEventListener('keydown', (e) => {
                 noteDiv.className = 'local-note';
                 noteDiv.textContent =
                   selectedPosition?.merged ? 'Остаток объединяет движения по нескольким тикерам. FIFO рассчитан по общей истории.'
-                    : 'По этому ISIN встречается несколько тикеров. FIFO рассчитан отдельно по связке ISIN и тикера.';
+                    : 'По этому ISIN встречается несколько тикеров. FIFO рассчитан по общей истории ISIN.';
                 wrapper.appendChild(noteDiv);
                 shownNoteForIsin[isinVal] = true;
               }
@@ -3777,9 +3518,9 @@ window.addEventListener('keydown', (e) => {
               if (colIndex === colIsinIndex) td.classList.add('cell-isin');
               styleMovementCell(td, colIndex);
               if (colIndex === profitColIndex && profitForRow !== '') {
-                const cents = Math.round(parseNumber(profitForRow) * 100);
+                const cents = parseNumber(profitForRow);
                 const currency = String(row[colCurrencyIndex] ?? '').trim().toUpperCase();
-                if (currency) profitTotals.set(currency, (profitTotals.get(currency) || 0) + cents);
+                if (currency && (!startDate||reportDate(row[colDateIndex])>=startDate)) profitTotals.set(currency, FinFIFO.sumQty(profitTotals.get(currency)||0,cents));
                 td.classList.add(profitTone(cents));
               }
               if (/^\d{2}\.\d{2}\.\d{4}$/.test(String(cell).trim())) td.classList.add('movement-date');
@@ -3823,20 +3564,17 @@ window.addEventListener('keydown', (e) => {
               const cellKey = `${globalRowIndex}-${colIndex}`;
               const editStatus = editedCells.get(cellKey);
 
-              if (priceColIndex != null &&
-                  coeffColIndex != null &&
-                  priceColIndex >= 0 &&
-                  coeffColIndex >= 0) {
+              if (priceColIndex >= 0) {
                 
                 // --- Logic for highlighting red/yellow/edited ---
-                if (priceNum === 0 && coeffNum === 0 && colIndex === priceColIndex) {
+                if (!(priceNum>0) && colIndex === priceColIndex && !/сплит|дробл|split/i.test(row[colDirectionIndex])) {
                   td.classList.add('cell-edit-red');
                   td.title = 'Двойной клик для редактирования цены';
                   groupHasRed = true;
                 } 
-                else if (priceNum === 0 && coeffNum === 1 && colIndex === coeffColIndex) {
+                else if(priceNum===1&&colIndex===priceColIndex&&!/сплит|дробл|split/i.test(row[colDirectionIndex])) {
                   td.classList.add('cell-edit-yellow');
-                  td.title = 'Двойной клик для редактирования коэффициента';
+                  td.title = 'Сверьте цену с документом. Для изменения дважды нажмите на цену.';
                   groupHasYellow = true;
                 }
                 else if (editStatus === 'red') {
@@ -3877,28 +3615,10 @@ window.addEventListener('keydown', (e) => {
           if (!data || data.length <= 1) return true;
           const job = ++movementJob;
           const generation = reportGeneration;
-          const groups = [];
-          let currentIsin = null;
-          let byTicker = new Map();
-          for (const row of data.slice(1)) {
-            const isin = String(row[colIsinIndex] ?? '').trim();
-            if (currentIsin === null || (isin && isin !== currentIsin)) {
-              currentIsin = isin;
-              byTicker = new Map();
-            }
-            const ticker = extractTickerFromName(row[colNameIndex]);
-            if (!byTicker.has(ticker)) {
-              const group = [];
-              byTicker.set(ticker, group);
-              groups.push(group);
-            }
-            const group = byTicker.get(ticker);
-            group.push([row, group.length === 0]);
-          }
           movementBusy = true;
           updateButtonsState();
           try {
-            const entries = groups.flat();
+            const entries = data.slice(1).map(r=>[r]);
             const results = await movementResults(entries);
             if (job !== movementJob || generation !== reportGeneration) return false;
             storeMovementResults(entries, results);
@@ -3969,7 +3689,7 @@ window.addEventListener('keydown', (e) => {
             const badge = document.createElement('span');
             badge.className = 'nav-info-badge';
             badge.textContent = 'i';
-            badge.title = 'По данному ISIN в отчёте встретилось несколько разных тикеров. FIFO и средняя цена рассчитываются отдельно по связке ISIN+тикер.';
+            badge.title = 'По данному ISIN в отчёте встретилось несколько разных тикеров. FIFO и средняя цена рассчитываются по общей истории ISIN.';
             item.appendChild(badge);
           }
 
@@ -4013,8 +3733,7 @@ window.addEventListener('keydown', (e) => {
             const value = td.textContent.trim();
             if (colIndex === colCurrencyIndex) {
               const currency = value.toUpperCase();
-              const hint = currencyHints.get(row);
-              if ((!hint || currency !== hint.code) && (!currency || /^[A-Z]{3}$/.test(currency))) row[colIndex] = currency;
+              if (!currency || /^[A-Z]{3}$/.test(currency)) row[colIndex] = currency;
               td.textContent = row[colIndex] ?? '';
             } else {
               row[colIndex] = value;
@@ -4082,7 +3801,7 @@ function isEditableTd(td){
   if (table){
     const col = td.cellIndex;
     const header = table.querySelectorAll('thead th')[col];
-    if (header && /эквивалент\s+в\s+тенге/i.test((header.textContent || '').trim())) return false;
+    if (+td.dataset.colIndex===colProfitKztIndex && header && /эквивалент\s+в\s+тенге/i.test((header.textContent || '').trim())) return false;
   }
 
   return (
@@ -4161,6 +3880,7 @@ function attachLongPressEdit(table){
           selectedFile           = null;
           lastData               = null;
           form61Id               = '';
+          document.getElementById('fifo-summary')?.remove();
           fullData               = null;
           currentEditingCell     = null;
           missingArrivalKeys     = new Set();
@@ -4430,12 +4150,12 @@ function attachLongPressEdit(table){
           const tables = forms();
           const outside = tables.find(([, rows, column]) => column >= 0 && rows?.slice(1).some(row => {
             const date = reportDate(row[column]);
-            return date && (date < start || date > end);
+            return !date;
           }));
           if (start > end) status.textContent = 'Дата начала позже даты окончания.';
           else if (mismatch) status.textContent = 'Номера брокерских счетов в загруженных формах различаются.';
           else if (balanceDate && balanceDate !== end) status.textContent = 'Остатки ЦБ сформированы на ' + cbAsOfDate + '. Укажите эту дату окончания или загрузите нужные остатки.';
-          else if (outside) status.textContent = 'В форме «' + outside[0] + '» есть операции за пределами указанного периода.';
+          else if (outside) status.textContent = 'В форме «' + outside[0] + '» есть операции без корректной даты.';
           else if (tables.some(([, rows]) => !rows?.length)) status.textContent = 'Для выгрузки нужны все четыре формы.';
           else {
             try {
@@ -4463,7 +4183,25 @@ function attachLongPressEdit(table){
         });
         function exportFourForms(period) {
           const wb = XLSX.utils.book_new();
-          for (const [name, rows] of forms()) {
+          const model=ledger(period[1],period[0]);
+          for (const [name, table,col] of forms()) {
+            let rows=table;
+            if(col>=0){
+              const fi=table===fullData;
+              rows=[[...table[0],...(fi?['Период']:[])]];
+              for(const [i,r] of table.slice(1).entries()){
+                const day=reportDate(r[col]);
+                if(day>period[1]||(!fi&&day<period[0]))continue;
+                const copy=r.slice();
+                if(fi){
+                  const item=model.results.get(i+2);
+                  [colCostIndex,colSaleAmountIndex,colProfitIndex,colBalanceQtyIndex,colBalanceCostIndex,colAvgCostIndex].forEach((j,n)=>copy[j]=[item.cost,item.proceeds,item.profit,item.qty,item.balance,item.average][n]);
+                  copy[table[0].indexOf('Контроль FIFO')]=item.reason||'Рассчитано';
+                  copy[table[0].length]=day<period[0]?'История FIFO':'Отчёт';
+                }
+                rows.push(copy);
+              }
+            }
             const content = name === 'Остатки ЦБ' && cbAsOfDate ? [['По состоянию на', cbAsOfDate], ...rows] : rows;
             XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(content), name);
           }
@@ -4474,7 +4212,12 @@ function attachLongPressEdit(table){
 
         function exportReportWorkbook() {
           if (movementBusy || movementFailed) throw new Error('Дождитесь успешного расчёта FIFO.');
-          const movement = lastData;
+          const movement = lastData?.map((row,i)=>{
+            const copy=row.slice();
+            const start=yearFilter.value==='custom'?dateFromInput.value:/^\d{4}$/.test(yearFilter.value)?yearFilter.value+'-01-01':'';
+            copy[fullData[0].length]=!i?'Период':start&&reportDate(row[colDateIndex])<start?'История FIFO':'Отчёт';
+            return copy;
+          });
           const hasFi = movement && movement.length > 1;
           const hasDiv = dividendsDataFull && dividendsDataFull.length > 1;
           const hasRepo = !!repoDataFull?.length;
@@ -4520,13 +4263,13 @@ function attachLongPressEdit(table){
               const copy = row.slice();
               const hint = currencyHints.get(row);
               if (hint) {
-                copy[colCurrencyIndex] = hint.code;
+                /* Keep the original currency. Suggestions are notes only. */
                 copy.currencyNote = hint.note;
               }
               return copy;
             }) : null,
-            dividends: hasDiv ? copyRows(dividendsDataFull) : null,
-            repo: hasRepo ? copyRows(repoDataFull) : null,
+            dividends: hasDiv ? copyRows(filterSimpleTableByDateRange(dividendsDataFull,"ДАТА ТРАНЗАКЦИИ")) : null,
+            repo: hasRepo ? copyRows(filterSimpleTableByDateRange(repoDataFull,"ДАТА ТРАНЗАКЦИИ")) : null,
             balances: hasCb ? copyRows(cbData) : null,
             balanceDate: cbAsOfDate,
             asOf,
@@ -4561,18 +4304,18 @@ function attachLongPressEdit(table){
           form61Button.closest('details').open = false;
           if (!fullData || movementBusy || movementFailed) return;
           if (!window.openForm61) return showWarning('Не удалось загрузить модуль Формы 61. Обновите страницу.');
-          const splits = splitReceipts();
+          const model=ledger();
           const movements = fullData.slice(1).map(row => ({
             key: portfolioKey(row), date: reportDate(row[colDateIndex]),
             isin: normalizeKey(row[colIsinIndex]), name: row[colNameIndex],
             market: normalizeKey(row[colMarketIndex]), country: row[colCountryIndex],
             type: row[colTypeIndex], action: row[colDirectionIndex],
             kzt:parseNumber(row[colProfitKztIndex]), ccy: lotCurrency(row), estimated: currencyHints.has(row) && !currencyHints.get(row).carried,
-            entry: fifoEntry(row, false, splits)
+            entry:{quantity:parseNumber(row[colQtyIndex]),unitPrice:parseNumber(row[colPriceIndex]),realizes:isSaleOrRedemption(row)&&parseNumber(row[colQtyIndex])<0,...model.byRow.get(row)}
           })).filter(m => m.isin && m.date && m.entry.quantity);
           const period = yearFilter.value;
           window.openForm61({allMarkets:form61Button.id==="markets-btn",
-            movements, calculateMovements, calculatePosition, dividends: dividendsDataFull, repo: repoDataFull, balances: cbData,
+            movements, ledger, dividends: dividendsDataFull, repo: repoDataFull, balances: cbData,
             date: reportDate, num: parseNumber, key: normalizeKey, ticker: extractTickerFromName,
             fio: metaFio.value, account: metaAccount.value, id: form61Id,
             keepId: saveForm61Id,
@@ -4604,18 +4347,10 @@ function attachLongPressEdit(table){
           if (filterValue === 'custom') {
              const dF = dateFromInput.value;
              const dT = dateToInput.value;
-             if (dF && dT) {
-                 const fmt = (iso) => {
-                     const [y, m, d] = iso.split('-');
-                     return `${d}.${m}.${y}`;
-                 };
-                 yearText = `${fmt(dF)} — ${fmt(dT)}`;
-                 dFrom = new Date(dF);
-                 dTo = new Date(dT);
-                 dTo.setHours(23, 59, 59, 999);
-             } else {
-                 yearText = 'Произвольный период (все даты)';
-             }
+             if(dF&&dT&&dF>dT)return showWarning('Начало периода позже окончания.');
+             dFrom=new Date((dF||'0001-01-01')+'T00:00:00');
+             dTo=new Date((dT||'9999-12-31')+'T23:59:59.999');
+             yearText=[dF&&'с '+dF,dT&&'по '+dT].filter(Boolean).join(' ')||'Все даты';
           } else if (filterValue !== 'all') {
              selectedYear = parseInt(filterValue, 10);
              yearText = String(selectedYear);
@@ -4623,13 +4358,13 @@ function attachLongPressEdit(table){
 
           function addToTotals(map, ccy, value) {
             if (!ccy) return;
-            if (value == null || Number.isNaN(value) || value === 0) return;
+            if (value == null || Number.isNaN(value)) return;
             if (!map[ccy]) map[ccy] = 0;
-            map[ccy] += value;
+            map[ccy] = FinFIFO.sumQty(map[ccy],value);
           }
 
           function formatMoney(num) {
-            if (num == null || isNaN(num) || num === 0) return '';
+            if (num == null || isNaN(num)) return '';
             return Number(num).toFixed(2).replace('.', ',');
           }
 
@@ -4640,14 +4375,15 @@ function attachLongPressEdit(table){
           // 1. СБОР ДАННЫХ
           const rows = lastData.slice(1);
           const salesRows = [];
-          const salesTotalsByCcy = {};
+          const salesTotalsByCcy = {},redemptions={};
           let counter = 1;
           
 
           rows.forEach(row => {
             if (colSaleAmountIndex == null || colSaleAmountIndex < 0) return;
             const saleAmount = parseNumber(row[colSaleAmountIndex]);
-            if (Number.isNaN(saleAmount) || saleAmount === 0) return;
+            const reason=row[fullData[0].indexOf('Контроль FIFO')];
+            if(!Number.isFinite(saleAmount)&&!reason)return;
 
             if (!isSaleOrRedemption(row)) return;
 
@@ -4676,17 +4412,17 @@ function attachLongPressEdit(table){
             salesRows.push([
               counter++, dateStr || '', name || '', qty || '', price || '', ccy || '',
               dir || '', market || '', type || '', isin || '', country || '',
-              cost || '', row[colSaleAmountIndex] || '', profit || ''
+              cost || '', row[colSaleAmountIndex] || '', profit || '',reason||''
             ]);
 
             const profitNum = parseNumber(profit);
-            addToTotals(salesTotalsByCcy, String(ccy || '').trim(), profitNum);
+            addToTotals(/погаш|maturity|redemption/i.test(dir)?redemptions:salesTotalsByCcy, String(ccy || '').trim(), profitNum);
 
           });
 
           // Дивиденды
           const dividendsRows = [];
-          const dividendsTotalsByCcy = {};
+          const dividendsTotalsByCcy = {},coupons={},otherPayments={};
           
           if (dividendsDataFull && dividendsDataFull.length > 1) {
             const dHeader = dividendsDataFull[0];
@@ -4730,7 +4466,7 @@ function attachLongPressEdit(table){
                 dIdxIsin >= 0 ? row[dIdxIsin] : '', dIdxCountry >= 0 ? row[dIdxCountry] : '',
                 dIdxAmount >= 0 ? row[dIdxAmount] : ''
               ]);
-              addToTotals(dividendsTotalsByCcy, String(ccy || '').trim(), amountNum);
+              addToTotals(/купон|coupon/i.test(row[dIdxOpType])?coupons:/дивид|dividend/i.test(row[dIdxOpType])?dividendsTotalsByCcy:otherPayments, String(ccy || '').trim(), amountNum);
             }
           }
 
@@ -4769,10 +4505,10 @@ function attachLongPressEdit(table){
               const openNum = parseNumber(openRaw);
               const closeNum = parseNumber(closeRaw);
               
-              let reward = '';
+              let reward = !Number.isFinite(closeNum)?'Нет данных о закрытии':'Нет данных об открытии';
               let rewardNum = NaN;
-              if (!Number.isNaN(openNum) || !Number.isNaN(closeNum)) {
-                const diff = (Number.isNaN(closeNum) ? 0 : closeNum) - (Number.isNaN(openNum) ? 0 : openNum);
+              if (Number.isFinite(openNum) && Number.isFinite(closeNum)) {
+                const diff = closeNum-openNum;
                 rewardNum = diff;
                 reward = diff.toFixed(2).replace('.', ',');
               }
@@ -4800,17 +4536,25 @@ function attachLongPressEdit(table){
             });
             extendedCbHeader = sourceColumns.map(index => sourceHeader[index]);
             extendedCbRows = sourceRows.map(row => sourceColumns.map(index => row[index]));
-            if (extendedCbRows.length && !extendedCbHeader.some(header => normalizeKey(header) === 'СТОИМОСТЬ ПРИОБРЕТЕНИЯ')) {
-              extendedCbHeader.push('Стоимость приобретения');
-              extendedCbRows.forEach(row => row.push('API / HS'));
-            }
+            const at=reportDate(cbAsOfDate),end=currentEnd()||reportDate(metaAsOf.value);
+            const {books}=ledger(end);
+            const c=FinFIFO.fields(sourceHeader);
+            let cost=extendedCbHeader.findIndex(h=>normalizeKey(h)==='СТОИМОСТЬ ПРИОБРЕТЕНИЯ');
+            if(cost<0)cost=extendedCbHeader.push('Стоимость приобретения')-1;
+            extendedCbHeader.push('Дата остатков','Сверка FIFO');
+            extendedCbRows.forEach((r,i)=>{
+              const v=sourceRows[i],b=books.get(normalizeKey(v[c.isin]));
+              const reason=!at||at!==end?'Проверьте дату':!b?.valid||!(b.qty>0)||Math.abs(b.qty-parseNumber(v[c.qty]))>1e-9||!Number.isFinite(parseNumber(v[c.qty]))?'Проверьте партии и количество':c.cur>=0&&normalizeKey(v[c.cur])!==b.cur?'Проверьте валюту':'';
+              r[cost]=reason?'':b.cost;
+              r.push(cbAsOfDate,reason||'Совпадает');
+            });
           }
 
           // 2. ФОРМИРОВАНИЕ СВОДНОЙ ТАБЛИЦЫ
           // Группируем по категориям
           const summaryCategories = [
-            { id: '1', title: 'Доход от прироста стоимости активов', totals: salesTotalsByCcy },
-            { id: '2', title: 'Доход в виде дивидендов и вознаграждений', totals: dividendsTotalsByCcy },
+            { id: '1', title: 'Доход от прироста стоимости активов', totals: salesTotalsByCcy },{id:'1.1',title:'Погашения',totals:redemptions},
+            { id: '2', title:'Дивиденды',totals:dividendsTotalsByCcy },{id:'2.1',title:'Купоны',totals:coupons},{id:'2.2',title:'Прочие выплаты',totals:otherPayments},
             { id: '3', title: 'Доход по операциям обратного РЕПО', totals: repoTotalsByCcy }
           ];
 
@@ -4833,7 +4577,7 @@ function attachLongPressEdit(table){
           const summaryHeaders = ['Категория дохода', 'Валюта', 'Сумма в валюте'];
           const summaryRows = summaryCategories.flatMap(category =>
             allCurrencies
-              .filter(currency => category.totals[currency] !== undefined && category.totals[currency] !== 0)
+              .filter(currency => category.totals[currency] !== undefined)
               .map(currency => [
                 category.id + '. ' + category.title,
                 currency,
@@ -4861,7 +4605,7 @@ function attachLongPressEdit(table){
           const headersSales = [
             '№','Дата транзакции','Наименование','Количество','Цена','Код валюты',
             'Тип операции','Наименование рынка','Тип актива','ISIN','Код страны регистрации эмитента',
-            'Стоимость приобретения','Стоимость реализации','Прибыль / Убыток'
+            'Стоимость приобретения','Стоимость реализации','Прибыль / Убыток','Контроль FIFO'
           ];
           const headersDividends = [
             '№','Дата транзакции','Наименование','Количество','Код валюты','Тип операции',
@@ -5043,7 +4787,7 @@ function attachLongPressEdit(table){
         .report-header { margin-bottom: 10px; }
     }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>
+  <script src="./xlsx.min.js"><\/script>
 </head>
 <body>
   <div class="report">

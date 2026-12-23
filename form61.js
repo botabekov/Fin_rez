@@ -23,7 +23,7 @@
   function load(file, hash) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/' + file;
+      script.src = './' + file;
       script.crossOrigin = 'anonymous';
       script.integrity = 'sha384-' + hash;
       script.onload = resolve;
@@ -32,7 +32,7 @@
     });
   }
   async function engine() {
-    if (!loading) loading = load('pdfmake.min.js','G23ofMOEI98f9UnroUBjDi6Ll55Y5E6bOX4VAMJo0nIbuQRIxzn0g4athUOb58zs')
+    if (!loading) loading = load('pdfmake.min.js','aGTzNwCnGhO72TveJ5o0rT9t7O9r0wRB4afmJwThNbzUMsrFQVZymuzcvIYfs5xx')
       .catch(err => { loading = null; throw err; });
     await loading;
     return window.pdfMake;
@@ -53,11 +53,10 @@
       family = 'Times New Roman';
     } catch {
       family = 'Tinos';
-      files = await Promise.all(styles.map(async style => {
-        const response = await fetch('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/tinos/Tinos-' + style + '.ttf', {referrerPolicy:'no-referrer'});
-        if (!response.ok) throw Error('Не удалось загрузить шрифт для PDF.');
-        return response.arrayBuffer();
-      }));
+      if(!window.finFonts)await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');script.src='./fonts.js';script.onload=resolve;script.onerror=()=>reject(Error('Не удалось загрузить шрифты'));document.head.append(script);
+      });
+      files=styles.map(style=>Uint8Array.from(atob(window.finFonts[style]),c=>c.charCodeAt(0)).buffer);
     }
     const vfs = {};
     files.forEach((buffer,i) => {
@@ -97,8 +96,10 @@
   function report(d, from, to) {
     const inRange = item => item.date >= from && item.date <= to;
     const warnings = new Set();
+    const {books}=d.ledger(to);
     const groups = new Map(), sales = [], open = [], holdings = [];
-    const repos = d.repos.filter(inRange).sort((a,b)=>a.date.localeCompare(b.date));
+    if(d.repos.some(r=>inRange(r)&&!Number.isFinite(r.fee)))warnings.add('РЕПО без данных об открытии или закрытии исключены');
+    const repos = d.repos.filter(r=>inRange(r)&&Number.isFinite(r.fee)).sort((a,b)=>a.date.localeCompare(b.date));
     const payments = d.payouts
       .filter(p => inRange(p) && /ДИВИДЕНД|КУПОН/.test(d.key(p.action)))
       .map(p => ({...p, source61:p, market: ['ОТС','OTC'].includes(p.market) ? 'OTC'
@@ -113,34 +114,25 @@
     }
     for (const history of groups.values()) {
       history.sort((a,b) => a.date.localeCompare(b.date));
-      const entries = history.map(m => m.entry);
-      const {result, carry} = d.calculateMovements(entries);
-      const qty = entries.reduce((sum, e) => sum + e.quantity, 0);
+      const b=books.get(history[0].isin);
+      const qty=b?.qty;
       const market = one(history.map(m => m.market).filter(m => m && !['-','_ALL','NON EXCHANGE'].includes(m)));
-      let net = 0, deficit = false, currencies = new Set();
-      history.forEach((m,i) => {
-        const e = m.entry;
-        if (Math.abs(net) < 1e-9) currencies.clear();
-        for (const lot of e.receipts) currencies.add(lot[2]);
-        net += e.quantity;
-        if (net < -1e-9) deficit = true;
+      history.forEach(m=>{
+        const e=m.entry;
         if (!inRange(m) || !e.realizes) return;
         if (!d.allMarkets && !m.market) warnings.add('Реализации без указания рынка пропущены.');
         if (!d.allMarkets && !allowed(m.market)) return;
         const ccy = validCcy(m.ccy);
-        const cost = d.num(result[i][0]), proceeds = d.num(result[i][1]);
-        const ok = !deficit && ccy && currencies.size === 1 && currencies.has(ccy) && Number.isFinite(cost);
-        if (!ok || !Number.isFinite(proceeds)) warnings.add('Часть сумм реализации требует сверки цены, валюты или приходов FIFO.');
-        sales.push({...m, ccy, qty:Math.abs(e.quantity), price:e.unitPrice || NaN,
-          cost:ok ? cost : NaN, proceeds, profit:ok && Number.isFinite(proceeds) ? d.num(result[i][2]) : NaN});
+        if(e.reason||!Number.isFinite(e.profit)){warnings.add(m.isin+' · '+(e.reason||'Нет результата FIFO'));return}
+        sales.push({...m,ccy,qty:Math.abs(e.quantity),price:e.unitPrice,cost:e.cost,proceeds:e.proceeds,profit:e.profit});
       });
-      if (qty <= 1e-9 || carry.missingQty > 1e-9) continue;
-      const value = d.calculatePosition(entries, qty);
+      if(!b?.valid||!(qty>0))continue;
+      const value={currency:b.cur,cost:b.cost};
       const last = history[history.length-1];
       open.push({name:last.name, isin:last.isin, country:last.country, market, qty,
         ccy:validCcy(value.currency), cost:value.currency ? value.cost : NaN, estimated:history.some(m => m.estimated)});
     }
-    const useBalances = d.balances?.length && (d.balanceAt || d.at) === to;
+    const useBalances = d.balances?.length && d.balanceAt === to;
     if (!useBalances) warnings.add('Остатки рассчитаны по движениям. Нет листа остатков с совпадающей датой.');
     const source = useBalances ? d.stocks : open;
     for (const item of source) {
@@ -165,7 +157,7 @@
       if (useBalances && !match && !Number.isFinite(item.cost) && allowed(market)) warnings.add('Для части остатков нет совпадающей истории FIFO. Сумму приобретения можно указать вручную.');
       const same = !(item.ccy && match?.ccy && item.ccy !== match.ccy);
       if (!same) warnings.add('Для разных валют оценки и себестоимости переоценка не рассчитана.');
-      holdings.push({...item, market, suggested, otc, ccy, cost:same && Number.isFinite(item.cost) ? item.cost : match?.cost,
+      holdings.push({...item, market, suggested, otc, ccy, cost:same ? match?.cost : NaN,
         estimated:match?.estimated, value:same ? item.value : NaN});
     }
     if (holdings.some(h=>h.estimated)) warnings.add('Валюта части лотов определена предварительно. Проверьте её перед выгрузкой.');
@@ -258,7 +250,7 @@
         qty:d.num(get('КОЛИЧЕСТВО ЦБ','КОЛИЧЕСТВО','КОЛ-ВО ЦБ')),
         ccy:get('КОД ВАЛЮТЫ','ВАЛЮТА'), market:get('РЫНОК ЦБ','РЫНОК'),
         country:get('КОД СТРАНЫ РЕГИСТРАЦИИ ЭМИТЕНТА'),
-        kzt:d.num(get('ВОЗНАГРАЖДЕНИЕ ЭКВИВАЛЕНТ В ТЕНГЕ','ВОЗНАГРАЖДЕНИЕ В ТЕНГЕ')), opening, closing, fee:Number.isFinite(fee) ? fee : closing - opening
+        kzt:d.num(get('ВОЗНАГРАЖДЕНИЕ ЭКВИВАЛЕНТ В ТЕНГЕ','ВОЗНАГРАЖДЕНИЕ В ТЕНГЕ')), opening, closing, fee:closing - opening
       };
     }).filter(r=>r?.date);
     d.payouts = table(d.dividends,d);

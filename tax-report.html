@@ -629,6 +629,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const report of REPORTS) {
       workbooks[report.key] = assignedReports[report.key].workbook ?? await readWorkbook(assignedReports[report.key].file, JSZipImpl);
     }
+    // Compare metadata before altering any source XML.
+    const owners=new Set(), accounts=new Set(), ends=new Set(), starts=new Set();
+    for(const w of Object.values(workbooks)){
+      for(const row of w.sheetDoc.getElementsByTagNameNS(MAIN_NS,"row")){
+        const cells=Array.from(row.getElementsByTagNameNS(MAIN_NS,"c"),c=>normalizeText(getCellText(c,w.sharedStrings))).filter(Boolean);
+        if(cells.some(v=>/^isin/.test(v))||cells[0]==='№')break;
+        const label=cells[0]||'', value=cells.slice(1).join(" ");
+        if(!value)continue;
+        if(/номер лицевого счета|номер брокерского счета/.test(label))accounts.add(value);
+        if(/фамилия,? имя|фио|наименование клиента|наименование держателя ценных бумаг/.test(label))owners.add(value);
+        const dates=cells.join(' ').match(/\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2}/g)||[];
+        const key=x=>x.includes('.')?x.split('.').reverse().join('-'):x;
+        if(/по состоянию|период|дата окончания|^по$/.test(label)){
+          ends.add(dates.length?key(dates.at(-1)):value);
+          if(dates.length>1)starts.add(key(dates[0]));
+        }
+      }
+    }
+    if(accounts.size>1||owners.size>1||ends.size>1||starts.size>1)
+      throw Error('Различаются счета, владельцы или даты отчётов. Сборка остановлена.');
     const baseBuffer = await workbooks.movement.file.arrayBuffer();
     const outputZip = await JSZipImpl.loadAsync(baseBuffer);
     outputZip.remove(/^xl\/worksheets\//);
@@ -671,6 +691,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     outputZip.file("xl/workbook.xml", serializer.serializeToString(workbookDoc));
     outputZip.file("xl/_rels/workbook.xml.rels", serializer.serializeToString(relsDoc));
     outputZip.file("[Content_Types].xml", serializer.serializeToString(contentDoc));
+    for(const part of Object.keys(outputZip.files)){
+      if(!/\.(xml|rels)$/i.test(part))continue;
+      const xml=await outputZip.file(part).async('string');
+      const content=normalizeText(new DOMParser().parseFromString(xml,'application/xml').documentElement.textContent);
+      if(removedValues.some(v=>String(v).trim().length>=5&&content.includes(normalizeText(v))))
+        throw Error('В книге остались идентификационные данные. Выгрузка остановлена.');
+    }
     const blob = await outputZip.generateAsync({
       type: "blob",
       mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
