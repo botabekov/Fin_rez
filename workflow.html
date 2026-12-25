@@ -2,10 +2,12 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142f40;font:15px/1.5 system-ui}header,nav,footer,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{background:#102f3b;color:white;padding:16px 4%}header strong{font-size:21px}header a{color:#cdf3e7}main{margin:auto;max-width:1620px;padding:24px 4%}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd7df;border-radius:8px;padding:9px 13px;max-width:100%}button{font-weight:600;cursor:pointer}button:hover{border-color:#088674}button:disabled{opacity:.45;cursor:default}button.active,.primary{background:#007460;color:white;border-color:#007460}nav{margin-bottom:22px}nav button{flex:auto}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:6px 0 12px}article,.box{padding:18px;border:1px solid #dee6ec;border-radius:14px;background:white;margin:14px 0;min-width:0}small,p{color:#506878}small{font-size:13px}p{margin:8px 0}footer{margin:20px 0}.right{margin-left:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.grid>*{text-align:left;padding:14px;overflow-wrap:anywhere}.grid small{display:block;color:inherit;font-weight:400}.view{max-height:52vh;overflow:auto;margin:12px 0;border:1px solid #e2e9ed;border-radius:8px}table{border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px 12px;text-align:left;border-bottom:1px solid #e3eaef;background:white}th{position:sticky;top:0;background:#e8f0f4;z-index:2}td:first-child,th:first-child{position:sticky;left:0;z-index:1}th:first-child{z-index:3}tr:hover td{background:#eefaf7}td button{padding:3px 8px}.bad,.good,.warn{padding:10px 14px;border-radius:8px;margin:10px 0}.bad,.error td{background:#ffeded;color:#922631}.good,.edited{background:#dcf6ec;color:#006353}.warn,.warning td{background:#fff3d9;color:#814404}.drop{padding:42px 12px;border:2px dashed #8cb8b2;text-align:center;background:#f8fffd;border-radius:13px}.drop.over{background:#d7f4e9}summary{cursor:pointer}label{display:inline-block;margin:5px}input[type=checkbox]{accent-color:#007460}dialog{max-width:min(560px,95vw);border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#10334480}dialog input{width:100%}#notice:empty,#print{display:none}#notice{white-space:pre-line}body{overflow-wrap:anywhere}@media print{#print .view{overflow:visible;max-height:none;border:0;border-radius:0}#print tr{break-inside:avoid}#print thead{display:table-header-group}header,main,dialog{display:none!important}#print{display:block}section{break-before:page}table{font-size:9px;line-height:1.15;white-space:normal;table-layout:fixed}th,td{position:static!important;padding:2px;overflow-wrap:anywhere}#print .wide{font-size:7px}#print .wide th:nth-child(3){width:12%}@page{size:landscape;margin:10mm}}
 </style>
-<script src="./fifo.js?v=1"></script>
+<script src="./fifo.js?v=2"></script>
 <script src="./xlsx.min.js"></script>
 <header><strong>Финрез</strong> / Проверка и отчёты <a href="./tax-report.html" target="_blank" rel="noopener">Налоговый отчёт ↗</a> <a class="right" href="./" target="_blank" rel="noopener">Классический режим ↗</a></header>
-<main><nav id="steps"></nav><div id="notice" role="alert" class="bad"></div><div id="screen"></div><footer id="actions"></footer>
+<main><details><summary>Сверить переводы между двумя своими счетами</summary>
+<p>Выберите вместе две полные выписки Excel. Нужен общий ID в «Перевод куда» на списании и «Перевод откуда» на зачислении. Название брокера не является ID. Только покупки, продажи и переводы FIFO, не более одной операции по ISIN в день на счёт. Сверка не заменяет основной отчёт.</p>
+<input type="file" multiple accept=".xlsx,.xls" onchange="reconcileBooks(this)"><div id="pairedOutput" role="status"></div></details><nav id="steps"></nav><div id="notice" role="alert" class="bad"></div><div id="screen"></div><footer id="actions"></footer>
 <p>Обработка в браузере. Данные текущей вкладки удалятся при обновлении. Сохраняйте проект только в защищённом месте. Классический режим работает отдельно.</p></main>
 <dialog id="editor"></dialog><input id="files" type="file" multiple accept=".xlsx,.xls,.json" hidden><div id="print"></div>
 <script>
@@ -34,6 +36,101 @@ function parseSheet(ws,title,file){
 let sheets=[],history=[],skipped=[],from='',to='',step=0,tab=0,page=0,q='',problems=false,original=false,hidden=new Set(),result=null,chosen=new Set(),report=0,busy=false;
 function values(s,r){return r.v.map((x,j)=>r.edits?.[j]??x)}
 function active(){return names.map((_,k)=>sheets.find(s=>s.kind===k))}
+// Separate, opt-in reconciliation. Never inject a transfer as a purchase into tax reports.
+function pairedFIFO(forms){
+ if(forms.length!==2||forms.some(s=>!s.account)||forms[0].account===forms[1].account)
+   throw Error('Нужны два разных лицевых счёта с историей с даты первой покупки.');
+ const links=new Map(),rows=[],byDay=new Set(),lots=new Map(),pending=new Map(),sales=[],parts=[],audit=[],balances=[];
+ const reject=(r,msg)=>{throw Error(r.account+' · строка '+r.line+' · '+msg)};
+ for(const s of forms){
+   const c=fields(s.h),col=name=>s.h.findIndex(h=>norm(h)===name);
+   if(['isin','date','qty','cur','op','price'].some(k=>!(c[k]>=0)))throw Error('Нет обязательных колонок движения');
+   const accountCol=s.h.findIndex(h=>/^(номер (лицевого |брокерского )?счета|счет|account)$/.test(norm(h)));
+   for(const {v,line} of s.rows){
+     const op=norm(v[c.op]),id=upper(v[c.isin]),d=date(v[c.date]),qty=num(v[c.qty]),cur=upper(v[c.cur]),price=num(v[c.price]);
+     const type=new Map([['перевод исходящий','out'],['перевод входящий','in'],['прием инструментов при покупке','buy'],['покупка','buy'],['продажа','sell'],['перечисление инструментов при продаже','sell']]).get(op);
+     const key=JSON.stringify([s.account,id]),r={account:s.account,key,line,type,id,cur,d,price,q:Math.abs(qty)};
+     if(accountCol>=0&&str(v[accountCol])&&str(v[accountCol])!==s.account)reject(r,'Смешаны счета');
+     if(!type||!d||!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id)||!/^[A-Z]{3}$/.test(cur)||!Number.isFinite(qty)||!qty||
+       (qty>0)!==['buy','in'].includes(type)||!['','0','1'].includes(str(v[c.factor])))reject(r,'Проверьте тип, дату, ISIN, валюту, знак и коэффициент. Допустимы только сделки и парные переводы.');
+     if(byDay.has(key+d))reject(r,'Несколько операций по одной бумаге за день. Для парной сверки нужен однозначный порядок.');
+     byDay.add(key+d);
+     if(type==='buy'||type==='sell'){
+       if(!Number.isFinite(price)||price<=0)reject(r,'Нужна подтверждённая цена сделки');
+     }else{
+       const link=str(v[col(type==='out'?'перевод куда':'перевод откуда')]);
+       if(!link)reject(r,'Нет общей ссылки перевода');
+       const pair=links.get(link)||{};
+       if(pair[type])reject(r,'Повтор ссылки '+link);
+       pair[type]=r;r.link=link;links.set(link,pair);
+     }
+     rows.push(r);
+   }
+ }
+ if(!links.size)throw Error('Нет связанных переводов');
+ for(const [link,{out:a,in:b}] of links){
+   if(!a||!b||a.account===b.account||a.id!==b.id||a.cur!==b.cur||a.q!==b.q||a.d>b.d)
+     throw Error('Перевод '+link+' не совпадает. Проверьте обе стороны, даты, счета, ISIN, валюту и количество.');
+ }
+ rows.sort((a,b)=>a.d.localeCompare(b.d)||Number(a.type==='in')-Number(b.type==='in'));
+ let serial=0;
+ for(const r of rows){
+   const {type,key,q,price,d,cur,account,id,line,link}=r,book=lots.get(key)||{account,id,cur,list:[]};
+   if(book.cur!==cur)reject(r,'Нужен пересчёт валют');
+   lots.set(key,book);
+   const list=book.list;
+   if(type==='buy'){list.push({left:q,price,d,account,line,serial:serial++});continue}
+   if(type==='in'){
+     const incoming=pending.get(link);
+     if(!incoming)reject(r,'Нет списания');
+     for(const l of incoming){
+       if(list.some(z=>z.d===l.d&&z.serial!==l.serial&&z.price!==l.price))reject(r,'Порядок исходных покупок неоднозначен');
+       list.push(l);
+       audit.push([link,links.get(link).out.account,account,id,cur,l.account,l.line,l.d,l.left,l.price,round(l.left*l.price)]);
+     }
+     list.sort((a,b)=>a.serial-b.serial);pending.delete(link);continue
+   }
+   let left=q,cost=0;const moved=[];
+   while(left>0){
+     const l=list[0];if(!l)reject(r,'Не хватает истории покупок');
+     const take=Math.min(left,l.left);
+     cost+=take*l.price;moved.push({...l,left:take});
+     left=FinFIFO.sumQty(left,-take);l.left=FinFIFO.sumQty(l.left,-take);if(!l.left)list.shift()
+   }
+   if(type==='out'){pending.set(link,moved);continue}
+   for(const l of moved)parts.push([account,line,id,cur,l.account,l.line,l.d,l.left,l.price,round(l.left*l.price)]);
+   sales.push([id,d,cur,q,round(q*price),round(cost),round(q*price-cost),line,account])
+ }
+ for(const {account,id,cur,list} of lots.values())balances.push([account,id,cur,round(list.reduce((t,l)=>t+l.left,0)),round(list.reduce((t,l)=>t+l.left*l.price,0))]);
+ return {sales,parts,audit,balances}
+}
+async function reconcileBooks(input){
+ const dest=$('pairedOutput'),files=Array.from(input.files);input.value='';dest.textContent='';
+ if(files.length!==2){dest.textContent='Выберите ровно две книги.';return}
+ if(!confirm('Оба счёта принадлежат одному владельцу, история полная, переводы выполнены по FIFO и значения «Перевод куда/откуда» являются общими ID переводов?'))return;
+ input.disabled=true;
+ try{
+   const forms=[];
+   for(const file of files){
+     const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+     if(wb.Workbook?.WBProps?.date1904)throw Error('Проверьте систему дат Excel');
+     const found=wb.SheetNames.map(n=>parseSheet(wb.Sheets[n],n,file.name)).filter(s=>s?.kind===0);
+     if(found.length!==1)throw Error('Нужен один лист движения в каждой книге');
+     forms.push(found[0]);
+   }
+   const {sales,parts,audit,balances}=pairedFIFO(forms);
+   const tabs=[
+    ['Продажи',['ISIN','Дата','Валюта','Кол-во','Выручка','Себестоимость','Финрез','Строка','Счёт'],sales],
+    ['Партии FIFO',['Счёт','Продажа','ISIN','Валюта','Источник','Покупка','Дата покупки','Списано','Цена','Стоимость'],parts],
+    ['Переводы',['ID','Откуда','Куда','ISIN','Валюта','Источник','Покупка','Дата покупки','Кол-во','Цена','Стоимость'],audit],
+    ['Остатки',['Счёт','ISIN','Валюта','Количество','Стоимость'],balances]];
+   dest.innerHTML='<p>Отдельная сверка за всю историю без комиссий и налогов. Основной проект не изменён.</p>'+tabs.map(([n,h,a])=>'<h2>'+n+'</h2>'+table(h,a)).join('');
+   const button=document.createElement('button');button.textContent='Скачать сверку переводов';
+   button.onclick=()=>{const wb=XLSX.utils.book_new();for(const [n,h,a] of tabs)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h,...a]),n);XLSX.writeFile(wb,'FIFO-transfers.xlsx')};
+   dest.append(button)
+ }catch(e){dest.textContent=e.message}finally{input.disabled=false}
+}
+
 function structure(){
  let errors=[],accounts=new Set();
  for(let s of sheets)if(s.kind>=0){
