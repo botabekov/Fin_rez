@@ -77,8 +77,9 @@ function analyze(sheets,from='',to='',history=[]){
    if(x.uid)counts.set(x.uid,(counts.get(x.uid)||0)+1);
    if(k)continue;
    const stamp=JSON.stringify([id,d,x.time,x.seq]);
-   if(ordering.has(stamp)&&!x.split)issue(x,'Проверьте порядок операций за день. При совпадении времени используется порядок строк HS',false);
-   ordering.set(stamp,x);
+   if(ordering.has(stamp)&&!x.split)issue(x,'Проверьте последовательность HS. При неоднозначности цен расчёт может быть остановлен',false);
+   const tied=ordering.get(stamp)||[];
+   tied.push(x);ordering.set(stamp,tied);
    if(x.split){
      const key=JSON.stringify([id,d,str(v[event])||str(v[orderNo])]);
      if(!splits.has(key))splits.set(key,[]);
@@ -86,6 +87,14 @@ function analyze(sheets,from='',to='',history=[]){
    }
  }
  if(!k){
+   // An Excel row number is not an execution sequence.
+   for(const group of ordering.values()){
+     if(group.length<2)continue;
+     const buys=group.filter(x=>x.qty>0&&/покуп|buy|приобрет/.test(x.op));
+     const exits=group.filter(x=>x.qty<0&&/продаж|sell|реализац|погаш|redemption|maturity/.test(x.op));
+     if((buys.length&&exits.length)||new Set(buys.map(x=>x.price)).size>1||exits.length>1&&new Set(exits.map(x=>x.price)).size>1)
+       for(const x of [...buys,...exits])x.ambiguous=true;
+   }
    list.sort((x,y)=>x.d.localeCompare(y.d)||x.time-y.time||x.seq-y.seq||x.ri-y.ri);
    const previous=new Map();
    for(const x of list){x.prev=previous.get(x.id);previous.set(x.id,x)}
@@ -127,6 +136,10 @@ function analyze(sheets,from='',to='',history=[]){
  out.push(prior?'История':'Отчёт');
  if(!books.has(id)||(!books.get(id).qty&&!books.get(id).unresolved&&!x.paired))books.set(id,{lots:[],head:0,qty:0,cost:0,cur,name:x.name,valid:true,last:x});
  let b=books.get(id);b.last=x;if(x.name)b.name=x.name;
+ if(x.ambiguous){
+   issue(x,'Не определён порядок сделок. Укажите время или последовательность HS и пересчитайте FIFO');
+   b.valid=false;b.unresolved=true
+ }
  if(duplicate||!d){b.valid=false;b.unresolved=true}
  if(!b.valid&&!controls.has(r.line))issue(x,'Не подтверждена история FIFO');
  if(x.paired){out.push(b.cost,'','',b.qty,b.cost);continue}
@@ -165,7 +178,7 @@ function analyze(sheets,from='',to='',history=[]){
  if(special){
  b.unresolved=true;
  events.push([r.line,d,id,op,qty,v[c.factor]??'',price||'']);
- issue(x,'Особая операция. Подтвердите перенос стоимости и тип операции перед расчётом');b.valid=false
+ issue(x,/перевод/.test(op)?'Для переноса стоимости нужны обе выписки и ID перевода. Используйте отдельную сверку переводов.':'Особая операция. Подтвердите перенос стоимости и тип операции перед расчётом');b.valid=false
  }
  if(qty>0&&/продаж|списан|sell/.test(op)||qty<0&&/покуп|зачисл|buy/.test(op)){issue(x,'Направление не соответствует знаку количества');b.valid=false}
  if(!special&&(!Number.isFinite(price)||price<=0)){issue(x,'Нет положительной цены. Коэффициент не заменяет цену');b.valid=false}
